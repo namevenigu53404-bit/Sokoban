@@ -8,7 +8,12 @@
     { id: 3, src: "assets/photos/photo3.jpg", focalX: 0.5, focalY: 0.42 },
     { id: 4, src: "assets/photos/photo4.jpg", focalX: 0.5, focalY: 0.42 },
     { id: 5, src: "assets/photos/photo5.jpg", focalX: 0.5, focalY: 0.22 },
-    { id: 6, src: "assets/photos/photo6.jpg", focalX: 0.5, focalY: 0.45 }
+    { id: 6, src: "assets/photos/photo6.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 7, src: "assets/photos/photo7.jpg", focalX: 0.5, focalY: 0.42 },
+    { id: 8, src: "assets/photos/photo8.png", focalX: 0.5, focalY: 0.35 },
+    { id: 9, src: "assets/photos/photo9.jpg", focalX: 0.5, focalY: 0.32 },
+    { id: 10, src: "assets/photos/photo10.jpg", focalX: 0.5, focalY: 0.52 },
+    { id: 11, src: "assets/photos/photo11.jpg", focalX: 0.5, focalY: 0.52 }
   ];
 
   window.SOKOBAN_LEVELS = [

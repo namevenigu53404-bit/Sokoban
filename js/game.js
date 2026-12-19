@@ -27,8 +27,16 @@
   var currentWinSubmitted = false;
   var lbRequestSeq = 0;
 
-  // Touch swipe tracking
+  // Touch / mobile control state
   var touchStart = null;
+  var touchAnchor = null;
+  var touchDidDrag = false;
+  var dpadHoldTimer = null;
+  var dpadRepeatTimer = null;
+  var dpadActiveBtn = null;
+  var autoWalkTimer = null;
+  var autoWalkQueue = [];
+  var orientationTimer = null;
 
   // Cached DOM references
   var el = {};
@@ -51,6 +59,7 @@
     el.statBestTime = document.getElementById("stat-best-time");
     el.statBest = document.getElementById("stat-best");
     el.btnRestart = document.getElementById("btn-restart");
+    el.btnMobileRestart = document.getElementById("btn-mobile-restart");
     el.btnPrev = document.getElementById("btn-prev");
     el.btnNext = document.getElementById("btn-next");
     el.btnLevels = document.getElementById("btn-levels");
@@ -596,8 +605,139 @@
     }
   }
 
+  function vibrate(pattern) {
+    try {
+      if (navigator && typeof navigator.vibrate === "function") {
+        navigator.vibrate(pattern);
+      }
+    } catch (e) {
+      // Ignore if vibration is unsupported or blocked
+    }
+  }
+
+  function stopAutoWalk() {
+    if (autoWalkTimer !== null) {
+      clearTimeout(autoWalkTimer);
+      autoWalkTimer = null;
+    }
+    autoWalkQueue = [];
+  }
+
+  function stopDpadRepeat() {
+    if (dpadHoldTimer !== null) {
+      clearTimeout(dpadHoldTimer);
+      dpadHoldTimer = null;
+    }
+    if (dpadRepeatTimer !== null) {
+      clearInterval(dpadRepeatTimer);
+      dpadRepeatTimer = null;
+    }
+    if (dpadActiveBtn) {
+      dpadActiveBtn.classList.remove("is-pressed");
+      dpadActiveBtn = null;
+    }
+  }
+
+  function moveByDirName(dir) {
+    if (dir === "up") tryMove(-1, 0);
+    else if (dir === "down") tryMove(1, 0);
+    else if (dir === "left") tryMove(0, -1);
+    else if (dir === "right") tryMove(0, 1);
+  }
+
+  function findWalkPath(startR, startC, goalR, goalC) {
+    if (!state) return null;
+    if (startR === goalR && startC === goalC) return [];
+    var rows = state.rows;
+    var cols = state.cols;
+    var unlocked = state.isUnlocked();
+    var boxSet = {};
+    for (var bi = 0; bi < state.boxes.length; bi++) {
+      boxSet[state.boxes[bi].r + "," + state.boxes[bi].c] = true;
+    }
+    if (state.walls[goalR][goalC] || boxSet[goalR + "," + goalC]) return null;
+    if (goalR === state.exit.r && goalC === state.exit.c && !unlocked) return null;
+
+    var dirs = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1]
+    ];
+    var startKey = startR + "," + startC;
+    var goalKey = goalR + "," + goalC;
+    var visited = {};
+    visited[startKey] = true;
+    var parent = {};
+    var queue = [[startR, startC]];
+    var head = 0;
+
+    while (head < queue.length) {
+      var cur = queue[head++];
+      var cr = cur[0];
+      var cc = cur[1];
+      for (var d = 0; d < 4; d++) {
+        var nr = cr + dirs[d][0];
+        var nc = cc + dirs[d][1];
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        if (state.walls[nr][nc]) continue;
+        if (nr === state.exit.r && nc === state.exit.c && !unlocked) continue;
+        var nKey = nr + "," + nc;
+        if (boxSet[nKey] || visited[nKey]) continue;
+        visited[nKey] = true;
+        parent[nKey] = [cr, cc, dirs[d][0], dirs[d][1]];
+        if (nKey === goalKey) {
+          var steps = [];
+          var k = goalKey;
+          while (k !== startKey) {
+            var info = parent[k];
+            steps.push([info[2], info[3]]);
+            k = info[0] + "," + info[1];
+          }
+          steps.reverse();
+          return steps;
+        }
+        queue.push([nr, nc]);
+      }
+    }
+    return null;
+  }
+
+  function stepAutoWalk() {
+    autoWalkTimer = null;
+    if (!state || state.won || state.deadlocked || isModalOpen() || autoWalkQueue.length === 0) {
+      autoWalkQueue = [];
+      return;
+    }
+    var step = autoWalkQueue.shift();
+    var prevR = state.player.r;
+    var prevC = state.player.c;
+    tryMove(step[0], step[1]);
+    if (
+      state &&
+      !state.won &&
+      !state.deadlocked &&
+      !isModalOpen() &&
+      autoWalkQueue.length > 0 &&
+      (state.player.r !== prevR || state.player.c !== prevC)
+    ) {
+      autoWalkTimer = window.setTimeout(stepAutoWalk, 95);
+    } else {
+      autoWalkQueue = [];
+    }
+  }
+
+  function startAutoWalk(path) {
+    stopAutoWalk();
+    if (!path || path.length === 0) return;
+    autoWalkQueue = path;
+    stepAutoWalk();
+  }
+
   function loadLevel(index) {
     if (index < 0 || index >= levels.length) return;
+    stopAutoWalk();
+    stopDpadRepeat();
     if (winTimerId !== null) {
       clearTimeout(winTimerId);
       winTimerId = null;
@@ -698,14 +838,17 @@
       if (isBoxOnPlate && !wasBoxOnPlate) {
         renderer.spawnParticles(bnr, bnc, "#6ee7b7", 14, 1.4);
         audio.playPlateOn();
+        vibrate(14);
       } else {
         renderer.spawnParticles(bnr, bnc, "#d6b07c", 7, 0.9);
         audio.playPush();
+        vibrate(10);
       }
 
       if (nowUnlocked && !state.wasUnlocked) {
         triggerLiberation(true);
         audio.playGateUnlock();
+        vibrate([20, 30, 40]);
       } else if (!nowUnlocked && state.wasUnlocked) {
         state.liberated = false;
         state.liberation = null;
@@ -777,12 +920,16 @@
     };
     renderer.spawnParticles(box.r + dr * 0.45, box.c + dc * 0.45, "#cbd5e1", 5, 0.7);
     audio.playStrain();
+    vibrate([16, 24, 16]);
   }
 
   function handleDeadlock() {
+    stopAutoWalk();
+    stopDpadRepeat();
     state.deadlocked = true;
     state.liberation = null;
     audio.playDeadlock();
+    vibrate([35, 30, 50]);
     updateHud();
 
     deadlockTimerId = window.setTimeout(function () {
@@ -1204,37 +1351,122 @@
   }
 
   function handleTouchStart(e) {
+    if (!state || state.won || state.deadlocked || isModalOpen()) return;
     if (!e.touches || e.touches.length !== 1) return;
-    touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    e.preventDefault();
+    stopAutoWalk();
+    var t = e.touches[0];
+    touchStart = { x: t.clientX, y: t.clientY };
+    touchAnchor = { x: t.clientX, y: t.clientY };
+    touchDidDrag = false;
   }
 
-  function handleTouchEnd(e) {
-    if (!touchStart || !e.changedTouches || e.changedTouches.length !== 1) return;
-    var dx = e.changedTouches[0].clientX - touchStart.x;
-    var dy = e.changedTouches[0].clientY - touchStart.y;
-    touchStart = null;
-    var absX = Math.abs(dx);
-    var absY = Math.abs(dy);
-    if (Math.max(absX, absY) < 24) return;
-    if (absX > absY) {
-      tryMove(0, dx > 0 ? 1 : -1);
-    } else {
-      tryMove(dy > 0 ? 1 : -1, 0);
+  function handleTouchMove(e) {
+    if (!touchAnchor || !e.touches || e.touches.length !== 1) return;
+    if (!state || state.won || state.deadlocked || isModalOpen()) {
+      touchStart = null;
+      touchAnchor = null;
+      return;
+    }
+    e.preventDefault();
+    var t = e.touches[0];
+    var dx = t.clientX - touchAnchor.x;
+    var dy = t.clientY - touchAnchor.y;
+    var layout = renderer.getLayout();
+    var stepPx = Math.max(24, Math.min(46, layout.tileSize * 0.78));
+    if (Math.max(Math.abs(dx), Math.abs(dy)) >= stepPx) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        tryMove(0, dx > 0 ? 1 : -1);
+      } else {
+        tryMove(dy > 0 ? 1 : -1, 0);
+      }
+      touchAnchor = { x: t.clientX, y: t.clientY };
+      touchDidDrag = true;
     }
   }
 
+  function handleTouchEnd(e) {
+    if (!touchStart || !e.changedTouches || e.changedTouches.length !== 1) {
+      touchStart = null;
+      touchAnchor = null;
+      return;
+    }
+    e.preventDefault();
+    var t = e.changedTouches[0];
+    var dx = t.clientX - touchStart.x;
+    var dy = t.clientY - touchStart.y;
+    var didDrag = touchDidDrag;
+    touchStart = null;
+    touchAnchor = null;
+    touchDidDrag = false;
+
+    if (didDrag) return;
+    if (!state || state.won || state.deadlocked || isModalOpen()) return;
+
+    var absX = Math.abs(dx);
+    var absY = Math.abs(dy);
+    if (Math.max(absX, absY) >= 20) {
+      if (absX > absY) {
+        tryMove(0, dx > 0 ? 1 : -1);
+      } else {
+        tryMove(dy > 0 ? 1 : -1, 0);
+      }
+      return;
+    }
+
+    // Short tap: step/push adjacent tile, or auto-walk along open path
+    var tile = renderer.getTileAtClientPoint(t.clientX, t.clientY);
+    if (!tile) return;
+    var dr = tile.r - state.player.r;
+    var dc = tile.c - state.player.c;
+    if (Math.abs(dr) + Math.abs(dc) === 1) {
+      tryMove(dr, dc);
+    } else if (Math.abs(dr) + Math.abs(dc) > 1) {
+      var path = findWalkPath(state.player.r, state.player.c, tile.r, tile.c);
+      if (path && path.length > 0) {
+        startAutoWalk(path);
+      }
+    }
+  }
+
+  function handleTouchCancel() {
+    touchStart = null;
+    touchAnchor = null;
+    touchDidDrag = false;
+  }
+
   function bindEvents() {
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", function (e) {
+      stopAutoWalk();
+      handleKeyDown(e);
+    });
     window.addEventListener("resize", function () {
       if (state && renderer) {
         renderer.resize(state.rows, state.cols);
       }
     });
+    window.addEventListener("orientationchange", function () {
+      if (orientationTimer !== null) clearTimeout(orientationTimer);
+      orientationTimer = window.setTimeout(function () {
+        orientationTimer = null;
+        if (state && renderer) {
+          renderer.resize(state.rows, state.cols);
+        }
+      }, 120);
+    });
+    window.addEventListener("blur", stopDpadRepeat);
+    window.addEventListener("pointerup", stopDpadRepeat);
+    window.addEventListener("pointercancel", stopDpadRepeat);
 
-    el.canvas.addEventListener("touchstart", handleTouchStart, { passive: true });
-    el.canvas.addEventListener("touchend", handleTouchEnd, { passive: true });
+    el.canvas.addEventListener("touchstart", handleTouchStart, { passive: false });
+    el.canvas.addEventListener("touchmove", handleTouchMove, { passive: false });
+    el.canvas.addEventListener("touchend", handleTouchEnd, { passive: false });
+    el.canvas.addEventListener("touchcancel", handleTouchCancel, { passive: true });
 
     el.btnRestart.addEventListener("click", restartLevel);
+    if (el.btnMobileRestart) {
+      el.btnMobileRestart.addEventListener("click", restartLevel);
+    }
     el.btnPrev.addEventListener("click", function () {
       if (currentIndex > 0) loadLevel(currentIndex - 1);
     });
@@ -1296,12 +1528,38 @@
 
     for (var i = 0; i < el.dpadButtons.length; i++) {
       (function (btn) {
-        btn.addEventListener("click", function () {
-          var dir = btn.getAttribute("data-dir");
-          if (dir === "up") tryMove(-1, 0);
-          else if (dir === "down") tryMove(1, 0);
-          else if (dir === "left") tryMove(0, -1);
-          else if (dir === "right") tryMove(0, 1);
+        var dir = btn.getAttribute("data-dir");
+        btn.addEventListener("pointerdown", function (e) {
+          e.preventDefault();
+          stopAutoWalk();
+          stopDpadRepeat();
+          dpadActiveBtn = btn;
+          btn.classList.add("is-pressed");
+          moveByDirName(dir);
+          dpadHoldTimer = window.setTimeout(function () {
+            dpadHoldTimer = null;
+            if (!state || state.won || state.deadlocked || isModalOpen()) {
+              stopDpadRepeat();
+              return;
+            }
+            dpadRepeatTimer = window.setInterval(function () {
+              if (!state || state.won || state.deadlocked || isModalOpen()) {
+                stopDpadRepeat();
+                return;
+              }
+              moveByDirName(dir);
+            }, 135);
+          }, 230);
+        });
+        btn.addEventListener("pointerleave", function () {
+          if (dpadActiveBtn === btn) stopDpadRepeat();
+        });
+        btn.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            stopAutoWalk();
+            moveByDirName(dir);
+          }
         });
       })(el.dpadButtons[i]);
     }

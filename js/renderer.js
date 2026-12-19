@@ -103,19 +103,27 @@
 
     function resize(rows, cols) {
       var rect = canvas.parentElement.getBoundingClientRect();
-      var availW = Math.max(240, rect.width - 16);
-      var availH = Math.max(200, rect.height - 16);
+      var isCompact = window.innerWidth <= 900;
+      var pad = isCompact ? 12 : 16;
+      var availW = Math.max(240, rect.width - pad);
+      var availH = isCompact
+        ? Math.max(180, Math.min(window.innerHeight * 0.44, 420))
+        : Math.max(200, rect.height - 16);
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       var tileW = Math.floor(availW / Math.max(1, cols));
       var tileH = Math.floor(availH / Math.max(1, rows));
-      var tileSize = Math.max(24, Math.min(72, Math.min(tileW, tileH)));
+      var tileSize = Math.max(22, Math.min(72, Math.min(tileW, tileH)));
 
       var drawW = tileSize * cols;
       var drawH = tileSize * rows;
 
-      var canvasW = Math.max(drawW + 16, Math.min(availW + 16, drawW + 24));
-      var canvasH = Math.max(drawH + 16, Math.min(availH + 16, drawH + 24));
+      var canvasW = isCompact
+        ? drawW + 10
+        : Math.max(drawW + 16, Math.min(availW + 16, drawW + 24));
+      var canvasH = isCompact
+        ? drawH + 10
+        : Math.max(drawH + 16, Math.min(availH + 16, drawH + 24));
 
       if (canvas.width !== Math.round(canvasW * dpr) || canvas.height !== Math.round(canvasH * dpr)) {
         canvas.width = Math.round(canvasW * dpr);
@@ -132,6 +140,19 @@
       layout.cols = cols;
       layout.offsetX = Math.floor((canvasW - drawW) / 2);
       layout.offsetY = Math.floor((canvasH - drawH) / 2);
+    }
+
+    function getTileAtClientPoint(clientX, clientY) {
+      var rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0 || layout.tileSize <= 0) return null;
+      var scaleX = layout.width / rect.width;
+      var scaleY = layout.height / rect.height;
+      var cx = (clientX - rect.left) * scaleX;
+      var cy = (clientY - rect.top) * scaleY;
+      var c = Math.floor((cx - layout.offsetX) / layout.tileSize);
+      var r = Math.floor((cy - layout.offsetY) / layout.tileSize);
+      if (r < 0 || r >= layout.rows || c < 0 || c >= layout.cols) return null;
+      return { r: r, c: c };
     }
 
     function spawnParticles(gridR, gridC, color, count, speedScale) {
@@ -951,6 +972,7 @@
       render: render,
       spawnParticles: spawnParticles,
       clearParticles: clearParticles,
+      getTileAtClientPoint: getTileAtClientPoint,
       getLayout: function () {
         return layout;
       }
