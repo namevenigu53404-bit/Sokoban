@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Labirynt Sokobana — Ucieczka ze Skrzyniami</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">▣</span>
+        <div>
+          <h1 class="brand-title">Labirynt Sokobana</h1>
+          <p class="brand-sub">Przesuwaj skrzynie, otwieraj bramę i uwalniaj bliskich (20 poziomów)</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-leaderboard" type="button" class="btn btn-primary">🏆 Top 10</button>
+        <button id="btn-levels" type="button" class="btn btn-secondary">Poziomy</button>
+        <button id="btn-mute" type="button" class="btn btn-secondary" aria-pressed="false">🔊 Dźwięk: wł.</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="board-panel" aria-label="Plansza labiryntu">
+        <div class="board-top-bar">
+          <div id="status-pill" class="status-pill status-unlocked">
+            Brama otwarta — utoruj drogę i uwolnij postać!
+          </div>
+          <div class="gate-preview-card" aria-label="Podgląd okienka bramy">
+            <div id="gate-window" class="gate-window">
+              <img id="gate-photo-img" src="assets/photos/photo1.jpg" alt="Zdjęcie w okienku bramy">
+              <span class="gate-bars" aria-hidden="true"></span>
+            </div>
+            <div class="gate-preview-info">
+              <span class="gate-preview-label">Okienko bramy</span>
+              <span id="gate-caption" class="gate-caption is-waiting">Czeka przy wyjściu</span>
+            </div>
+          </div>
+        </div>
+        <div class="canvas-frame">
+          <canvas id="game-canvas" width="600" height="440" aria-label="Gra Labirynt Sokobana"></canvas>
+        </div>
+      </section>
+
+      <aside class="sidebar" aria-label="Panel sterowania i statystyk">
+        <div class="card">
+          <div class="level-header">
+            <span id="level-badge" class="level-badge">Poziom 1 / 20</span>
+            <span id="difficulty-badge" class="difficulty-badge diff-medium">Średni</span>
+          </div>
+          <h2 id="level-name" class="level-name">Ciasna Śluza</h2>
+          <p id="level-clue" class="level-clue">
+            Korytarze są ciasne — przesuwaj skrzynie w odpowiedniej kolejności, aby nie zablokować sobie wyjścia.
+          </p>
+        </div>
+
+        <div class="card stats-grid" aria-label="Statystyki poziomu">
+          <div class="stat">
+            <span class="stat-label">Czas</span>
+            <span id="stat-time" class="stat-value stat-accent">00:00.0</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Najl. czas</span>
+            <span id="stat-best-time" class="stat-value">—</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Ruchy</span>
+            <span id="stat-moves" class="stat-value">0</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Pchnięcia</span>
+            <span id="stat-pushes" class="stat-value">0</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Cel (Par)</span>
+            <span id="stat-par" class="stat-value">15</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Rekord</span>
+            <span id="stat-best" class="stat-value">—</span>
+          </div>
+        </div>
+
+        <div class="card controls-card">
+          <div class="btn-row">
+            <button id="btn-undo" type="button" class="btn btn-primary" disabled>↩ Cofnij (Z)</button>
+            <button id="btn-restart" type="button" class="btn btn-secondary">↻ Restart (R)</button>
+          </div>
+          <div class="btn-row">
+            <button id="btn-prev" type="button" class="btn btn-ghost">← Poprzedni</button>
+            <button id="btn-next" type="button" class="btn btn-ghost">Następny →</button>
+          </div>
+        </div>
+
+        <div class="card dpad-card" aria-label="Sterowanie dotykowe">
+          <div class="dpad">
+            <span class="dpad-spacer"></span>
+            <button type="button" class="dpad-btn" data-dir="up" aria-label="W górę">▲</button>
+            <span class="dpad-spacer"></span>
+            <button type="button" class="dpad-btn" data-dir="left" aria-label="W lewo">◀</button>
+            <button type="button" class="dpad-btn" data-dir="down" aria-label="W dół">▼</button>
+            <button type="button" class="dpad-btn" data-dir="right" aria-label="W prawo">▶</button>
+          </div>
+        </div>
+
+        <div class="card legend-card">
+          <h3 class="legend-title">Legenda i sterowanie</h3>
+          <ul class="legend-list">
+            <li><span class="swatch swatch-box"></span> Skrzynia (pchnij przed sobą)</li>
+            <li><span class="swatch swatch-plate"></span> Przełącznik (dociśnij skrzynią)</li>
+            <li><span class="swatch swatch-exit-locked"></span> Brama ze zdjęciem za kratami</li>
+            <li><span class="swatch swatch-exit-open"></span> Otwarte wyjście — zdjęcie uwolnione</li>
+          </ul>
+          <p class="keys-hint">
+            Klawisze: <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> ruch • <kbd>Z</kbd> cofnij • <kbd>R</kbd> restart • <kbd>[</kbd><kbd>]</kbd> poziom
+          </p>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal wyboru poziomu -->
+  <div id="levels-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="levels-modal-title">
+    <div class="modal-box modal-wide">
+      <div class="modal-header">
+        <h2 id="levels-modal-title">Wybierz poziom labiryntu (1–20)</h2>
+        <button id="btn-close-levels" type="button" class="btn btn-ghost btn-icon" aria-label="Zamknij">✕</button>
+      </div>
+      <div id="levels-grid" class="levels-grid"></div>
+    </div>
+  </div>
+
+  <!-- Modal tabeli wyników online Top 10 (Supabase) -->
+  <div id="leaderboard-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="lb-modal-title">
+    <div class="modal-box modal-wide">
+      <div class="modal-header">
+        <h2 id="lb-modal-title">🏆 Top 10 — Najszybsze czasy</h2>
+        <button id="btn-close-leaderboard" type="button" class="btn btn-ghost btn-icon" aria-label="Zamknij">✕</button>
+      </div>
+
+      <div class="lb-toolbar">
+        <select id="lb-level-select" class="lb-select" aria-label="Wybierz poziom"></select>
+        <button id="btn-lb-refresh" type="button" class="btn btn-secondary">↻ Odśwież</button>
+        <button id="btn-lb-config-toggle" type="button" class="btn btn-ghost">⚙ Konfiguracja Supabase</button>
+      </div>
+
+      <div class="lb-status-row">
+        <span id="lb-mode-badge" class="mode-badge mode-local">Tryb lokalny</span>
+        <span class="lb-hint">Ranking sortowany od najkrótszego czasu (potem najmniejsza liczba ruchów).</span>
+      </div>
+
+      <div id="lb-config-panel" class="lb-config-panel hidden">
+        <p class="lb-config-note">
+          Aby włączyć tabelę wyników online na bazie <strong>supabase.com</strong>, utwórz projekt, uruchom w SQL Editor plik <code>supabase/schema.sql</code> i wklej poniżej <em>Project URL</em> oraz klucz <em>anon / publishable</em> (albo wpisz je na stałe w <code>js/supabase-config.js</code>).
+        </p>
+        <div class="lb-config-fields">
+          <label class="field">
+            <span>Project URL</span>
+            <input id="sb-url-input" type="url" placeholder="https://twoj-projekt.supabase.co" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>Anon / Publishable Key</span>
+            <input id="sb-key-input" type="text" placeholder="eyJhbGciOi..." autocomplete="off">
+          </label>
+        </div>
+        <div class="lb-config-actions">
+          <button id="btn-sb-save" type="button" class="btn btn-primary">Zapisz i testuj</button>
+          <button id="btn-sb-clear" type="button" class="btn btn-ghost">Wyczyść</button>
+          <span id="sb-config-status" class="form-status"></span>
+        </div>
+      </div>
+
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Gracz</th>
+              <th>Czas</th>
+              <th>Ruchy</th>
+              <th>Data</th>
+            </tr>
+          </thead>
+          <tbody id="lb-tbody"></tbody>
+        </table>
+        <p id="lb-empty" class="lb-empty">Ładowanie wyników...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal zwycięstwa -->
+  <div id="win-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="modal-box modal-win">
+      <div class="win-photo-wrap">
+        <img id="win-photo-img" src="assets/photos/photo1.jpg" alt="Uwolnione zdjęcie">
+      </div>
+      <div id="win-stars" class="win-stars">★★★</div>
+      <h2 id="win-title">Brama otwarta — uwolniono!</h2>
+      <p id="win-subtitle" class="win-subtitle"></p>
+
+      <div class="win-stats">
+        <div class="stat">
+          <span class="stat-label">Czas</span>
+          <span id="win-time" class="stat-value stat-accent">00:00.00</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Ruchy</span>
+          <span id="win-moves" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Pchnięcia</span>
+          <span id="win-pushes" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Cel (Par)</span>
+          <span id="win-par" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Rekord</span>
+          <span id="win-best" class="stat-value">0</span>
+        </div>
+      </div>
+
+      <form id="win-score-form" class="win-score-form">
+        <div class="win-score-row">
+          <input id="win-player-name" type="text" maxlength="24" placeholder="Twój nick (max 24 znaki)" aria-label="Twój nick">
+          <button id="btn-win-submit" type="submit" class="btn btn-primary">Wyślij do Top 10</button>
+        </div>
+        <p id="win-submit-status" class="form-status"></p>
+      </form>
+
+      <div class="win-actions">
+        <button id="btn-win-retry" type="button" class="btn btn-secondary">Powtórz poziom</button>
+        <button id="btn-win-leaderboard" type="button" class="btn btn-ghost">🏆 Top 10</button>
+        <button id="btn-win-levels" type="button" class="btn btn-ghost">Poziomy</button>
+        <button id="btn-win-next" type="button" class="btn btn-primary">Następny poziom</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/levels.js"></script>
+  <script defer src="js/supabase-config.js"></script>
+  <script defer src="js/leaderboard.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/game.js"></script>
+</body>
+</html>
