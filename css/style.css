@@ -1024,7 +1024,7 @@ code {
 /* Responsive */
 @media (max-width: 900px) {
   .app {
-    padding: 8px 10px max(14px, env(safe-area-inset-bottom));
+    padding: 6px 6px max(12px, env(safe-area-inset-bottom));
     gap: 8px;
   }
 
@@ -1109,7 +1109,7 @@ code {
   .canvas-frame {
     min-height: 0;
     height: auto;
-    padding: 6px;
+    padding: 3px;
     border-radius: 14px;
   }
 

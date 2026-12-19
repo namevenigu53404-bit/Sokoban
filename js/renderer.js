@@ -104,7 +104,7 @@
     function resize(rows, cols) {
       var rect = canvas.parentElement.getBoundingClientRect();
       var isCompact = window.innerWidth <= 900;
-      var pad = isCompact ? 12 : 16;
+      var pad = isCompact ? 4 : 16;
       var availW = Math.max(240, rect.width - pad);
       var availH = isCompact
         ? Math.max(240, Math.min(window.innerHeight * 0.56, 520))
@@ -119,10 +119,10 @@
       var drawH = tileSize * rows;
 
       var canvasW = isCompact
-        ? drawW + 10
+        ? drawW + 4
         : Math.max(drawW + 16, Math.min(availW + 16, drawW + 24));
       var canvasH = isCompact
-        ? drawH + 10
+        ? drawH + 4
         : Math.max(drawH + 16, Math.min(availH + 16, drawH + 24));
 
       if (canvas.width !== Math.round(canvasW * dpr) || canvas.height !== Math.round(canvasH * dpr)) {

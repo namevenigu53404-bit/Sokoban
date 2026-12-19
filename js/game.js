@@ -1,4 +1,4 @@
-/* Labirynt Sokobana — Główna logika gry, timer, brama ze zdjęciami, deadlock i ranking online Top 10 */
+/* Labirynt Sokobana — Główna logika gry, timer, brama z postaciami, deadlock i ranking online Top 10 */
 (function () {
   "use strict";
 
@@ -583,25 +583,27 @@
       el.gatePhotoImg.setAttribute("src", photo.src);
     }
     el.gatePhotoImg.style.objectPosition = posX + "% " + posY + "%";
+    el.gatePhotoImg.alt = photo.name || "Postać w okienku bramy";
 
+    var label = photo.name || "";
     var unlocked = state.isUnlocked();
     if (state.plates.size === 0) {
       if (state.liberated || state.won) {
         el.gateWindow.classList.add("is-released");
-        el.gateCaption.textContent = "Uwolniono!";
+        el.gateCaption.textContent = label ? "Uwolniono: " + label + "!" : "Uwolniono!";
         el.gateCaption.className = "gate-caption is-free";
       } else {
         el.gateWindow.classList.remove("is-released");
-        el.gateCaption.textContent = "Czeka przy wyjściu";
+        el.gateCaption.textContent = label ? "Czeka: " + label : "Czeka przy wyjściu";
         el.gateCaption.className = "gate-caption is-waiting";
       }
     } else if (unlocked) {
       el.gateWindow.classList.add("is-released");
-      el.gateCaption.textContent = "Uwolniono! Wejdź do bramy";
+      el.gateCaption.textContent = label ? "Uwolniono: " + label + "!" : "Uwolniono! Wejdź do bramy";
       el.gateCaption.className = "gate-caption is-free";
     } else {
       el.gateWindow.classList.remove("is-released");
-      el.gateCaption.textContent = "Za kratami bramy";
+      el.gateCaption.textContent = label ? "Za kratami: " + label : "Za kratami bramy";
       el.gateCaption.className = "gate-caption is-locked";
     }
   }
@@ -1003,7 +1005,9 @@
 
     el.winTitle.textContent = isLast
       ? "Gratulacje! Wszystkie " + levels.length + " poziomów ukończone!"
-      : "Brama otwarta — uwolniono!";
+      : (state.gatePhoto && state.gatePhoto.name
+        ? "Uwolniono: " + state.gatePhoto.name + "!"
+        : "Brama otwarta — uwolniono!");
     el.winSubtitle.textContent = isLast
       ? "Uciekłeś ze wszystkich komnat Labiryntu Sokobana."
       : "Poziom " + def.id + " „" + def.name + "” rozwiązany.";

@@ -3,8 +3,22 @@
   "use strict";
 
   var LOCAL_SCORES_KEY = "sokoban_local_leaderboard";
+  var PROGRESS_KEY = "sokoban_maze_progress";
+  var SCORES_VERSION_KEY = "sokoban_scores_version";
+  var SCORES_VERSION = "v2_wide30";
   var PLAYER_NAME_KEY = "sokoban_player_name";
   var MAX_ENTRIES = 10;
+
+  // One-time reset of stale local leaderboards & level records after rebuilding all 30 boards
+  try {
+    if (window.localStorage.getItem(SCORES_VERSION_KEY) !== SCORES_VERSION) {
+      window.localStorage.removeItem(LOCAL_SCORES_KEY);
+      window.localStorage.removeItem(PROGRESS_KEY);
+      window.localStorage.setItem(SCORES_VERSION_KEY, SCORES_VERSION);
+    }
+  } catch (e) {
+    // Ignore storage errors
+  }
 
   function normalizeUrl(url) {
     return String(url || "")
