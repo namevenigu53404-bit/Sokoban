@@ -2,7 +2,6 @@
 (function () {
   "use strict";
 
-  var OVERRIDE_KEY = "sokoban_supabase_override";
   var LOCAL_SCORES_KEY = "sokoban_local_leaderboard";
   var PLAYER_NAME_KEY = "sokoban_player_name";
   var MAX_ENTRIES = 10;
@@ -35,63 +34,8 @@
     };
   }
 
-  function readOverride() {
-    try {
-      var raw = window.localStorage.getItem(OVERRIDE_KEY);
-      if (!raw) return null;
-      var parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        return {
-          url: normalizeUrl(parsed.url),
-          anonKey: String(parsed.anonKey || "").trim()
-        };
-      }
-    } catch (e) {
-      // Ignore storage errors
-    }
-    return null;
-  }
-
   function getConfig() {
-    var base = getBaseConfig();
-    var ov = readOverride();
-    if (ov && (ov.url || ov.anonKey)) {
-      return {
-        url: ov.url,
-        anonKey: ov.anonKey,
-        table: base.table,
-        isOverride: true
-      };
-    }
-    return {
-      url: base.url,
-      anonKey: base.anonKey,
-      table: base.table,
-      isOverride: false
-    };
-  }
-
-  function saveConfigOverride(url, anonKey) {
-    var cleanUrl = normalizeUrl(url);
-    var cleanKey = String(anonKey || "").trim();
-    try {
-      window.localStorage.setItem(
-        OVERRIDE_KEY,
-        JSON.stringify({ url: cleanUrl, anonKey: cleanKey })
-      );
-    } catch (e) {
-      // Ignore storage errors
-    }
-    return getConfig();
-  }
-
-  function clearConfigOverride() {
-    try {
-      window.localStorage.removeItem(OVERRIDE_KEY);
-    } catch (e) {
-      // Ignore storage errors
-    }
-    return getConfig();
+    return getBaseConfig();
   }
 
   function isOnlineConfigured() {
@@ -210,45 +154,6 @@
       }
     }
     return "HTTP " + response.status + (response.statusText ? " " + response.statusText : "");
-  }
-
-  function testConnection(url, anonKey) {
-    var cleanUrl = normalizeUrl(url);
-    var cleanKey = String(anonKey || "").trim();
-    var table = getBaseConfig().table;
-
-    if (!cleanUrl || !cleanKey) {
-      return Promise.resolve({
-        ok: false,
-        error: "Podaj zarówno Project URL, jak i klucz anon / publishable."
-      });
-    }
-    if (!/^https?:\/\//i.test(cleanUrl)) {
-      return Promise.resolve({
-        ok: false,
-        error: "Adres URL musi zaczynać się od https://"
-      });
-    }
-
-    var endpoint = cleanUrl + "/rest/v1/" + encodeURIComponent(table) + "?select=id&limit=1";
-    return fetch(endpoint, {
-      method: "GET",
-      headers: buildHeaders(cleanKey)
-    })
-      .then(function (res) {
-        if (!res.ok) {
-          return res.text().then(function (txt) {
-            return { ok: false, error: parseErrorMessage(res, txt) };
-          });
-        }
-        return { ok: true, error: null };
-      })
-      .catch(function (err) {
-        return {
-          ok: false,
-          error: (err && err.message) ? err.message : "Nie udało się połączyć z Supabase."
-        };
-      });
   }
 
   function getTopScores(levelId) {
@@ -384,13 +289,10 @@
 
   window.SokobanLeaderboard = {
     getConfig: getConfig,
-    saveConfigOverride: saveConfigOverride,
-    clearConfigOverride: clearConfigOverride,
     isOnlineConfigured: isOnlineConfigured,
     getSavedPlayerName: getSavedPlayerName,
     savePlayerName: savePlayerName,
     formatTime: formatTime,
-    testConnection: testConnection,
     getTopScores: getTopScores,
     submitScore: submitScore
   };

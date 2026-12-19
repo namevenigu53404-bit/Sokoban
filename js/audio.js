@@ -118,8 +118,15 @@
       playTone({ freq: 105, freqEnd: 62, duration: 0.07, type: "sawtooth", volume: 0.035 });
     },
 
-    playUndo: function () {
-      playTone({ freq: 340, freqEnd: 230, duration: 0.07, type: "sine", volume: 0.05 });
+    playStrain: function () {
+      playTone({ freq: 95, freqEnd: 72, duration: 0.14, type: "sawtooth", volume: 0.045 });
+      playTone({ freq: 86, freqEnd: 64, duration: 0.16, type: "triangle", volume: 0.06, delay: 0.11 });
+    },
+
+    playDeadlock: function () {
+      playTone({ freq: 311, duration: 0.18, type: "triangle", volume: 0.07, delay: 0.0 });
+      playTone({ freq: 247, duration: 0.2, type: "triangle", volume: 0.07, delay: 0.14 });
+      playTone({ freq: 185, freqEnd: 155, duration: 0.34, type: "sawtooth", volume: 0.045, delay: 0.29 });
     },
 
     playWin: function () {

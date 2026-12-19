@@ -525,10 +525,11 @@
       }
     }
 
-    function drawPlayer(x, y, s, dir, time) {
+    function drawPlayer(x, y, s, dir, time, strainProgress, strainPhase) {
       var cx = x + s * 0.5;
       var cy = y + s * 0.5;
-      var bob = Math.sin(time * 4.5) * s * 0.018;
+      var isStraining = strainProgress > 0;
+      var bob = isStraining ? 0 : Math.sin(time * 4.5) * s * 0.018;
 
       var angle = 0;
       if (dir === "up") angle = -Math.PI / 2;
@@ -560,7 +561,29 @@
       ctx.translate(cx, cy + bob);
       ctx.rotate(angle);
 
-      ctx.fillStyle = "#1d4ed8";
+      // Extended straining arms reaching onto the blocked crate
+      if (isStraining) {
+        var reach = s * (0.28 + 0.12 * strainProgress);
+        ctx.fillStyle = "#1e40af";
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = Math.max(1.5, s * 0.03);
+        roundedRectPath(ctx, s * 0.02, -s * 0.27, reach, s * 0.12, s * 0.05);
+        ctx.fill();
+        ctx.stroke();
+        roundedRectPath(ctx, s * 0.02, s * 0.15, reach, s * 0.12, s * 0.05);
+        ctx.fill();
+        ctx.stroke();
+
+        // Hands pressed flat
+        ctx.fillStyle = "#fcd34d";
+        ctx.beginPath();
+        ctx.arc(s * 0.02 + reach, -s * 0.21, s * 0.068, 0, Math.PI * 2);
+        ctx.arc(s * 0.02 + reach, s * 0.21, s * 0.068, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = isStraining ? "#2563eb" : "#1d4ed8";
       roundedRectPath(ctx, -s * 0.19, -s * 0.27, s * 0.34, s * 0.54, s * 0.14);
       ctx.fill();
       ctx.strokeStyle = "#0f172a";
@@ -573,14 +596,20 @@
       ctx.stroke();
 
       var hGrad = ctx.createRadialGradient(-s * 0.02, -s * 0.05, s * 0.03, 0, 0, s * 0.24);
-      hGrad.addColorStop(0, "#fde68a");
-      hGrad.addColorStop(0.55, "#f59e0b");
-      hGrad.addColorStop(1, "#b45309");
+      if (isStraining) {
+        hGrad.addColorStop(0, "#fed7aa");
+        hGrad.addColorStop(0.55, "#f97316");
+        hGrad.addColorStop(1, "#c2410c");
+      } else {
+        hGrad.addColorStop(0, "#fde68a");
+        hGrad.addColorStop(0.55, "#f59e0b");
+        hGrad.addColorStop(1, "#b45309");
+      }
       ctx.beginPath();
       ctx.arc(s * 0.02, 0, s * 0.21, 0, Math.PI * 2);
       ctx.fillStyle = hGrad;
       ctx.fill();
-      ctx.strokeStyle = "#78350f";
+      ctx.strokeStyle = isStraining ? "#9a3412" : "#78350f";
       ctx.lineWidth = Math.max(1.5, s * 0.032);
       ctx.stroke();
 
@@ -593,6 +622,49 @@
       ctx.stroke();
 
       ctx.restore();
+
+      // Animated sweat drops & comic effort bubble while straining
+      if (isStraining) {
+        ctx.save();
+        ctx.globalAlpha = clamp(strainProgress * 1.15, 0, 1);
+        var dropTravel = s * (0.24 + strainPhase * 0.26);
+        var dropAngles = [-2.2, 2.2, -2.7];
+        ctx.fillStyle = "#7dd3fc";
+        ctx.strokeStyle = "#0284c7";
+        ctx.lineWidth = 1;
+        for (var di = 0; di < dropAngles.length; di++) {
+          var da = angle + dropAngles[di];
+          var dDist = dropTravel * (0.85 + di * 0.15);
+          var dx = cx + Math.cos(da) * dDist;
+          var dy = cy + Math.sin(da) * dDist;
+          ctx.beginPath();
+          ctx.arc(dx, dy, Math.max(2.2, s * 0.048 * (1 - strainPhase * 0.35)), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        var bubbleText = "Uff!";
+        var fontSize = clamp(Math.round(s * 0.28), 11, 16);
+        ctx.font = "800 " + fontSize + "px 'Segoe UI', system-ui, sans-serif";
+        var tw = ctx.measureText(bubbleText).width;
+        var bw = tw + 14;
+        var bh = fontSize + 8;
+        var bx = clamp(cx - bw / 2, 6, layout.width - bw - 6);
+        var by = clamp(cy - s * 0.62 - strainPhase * s * 0.12, 6, layout.height - bh - 6);
+
+        roundedRectPath(ctx, bx, by, bw, bh, bh / 2);
+        ctx.fillStyle = "#fff7ed";
+        ctx.fill();
+        ctx.strokeStyle = "#ea580c";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.fillStyle = "#9a3412";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(bubbleText, bx + bw / 2, by + bh / 2 + 0.5);
+        ctx.restore();
+      }
     }
 
     function drawLiberationOverlay(lib, nowMs) {
@@ -705,6 +777,27 @@
       ctx.textBaseline = "middle";
       ctx.fillText(bannerText, cx, by + bh / 2 + 1);
 
+      if (lib.promptEnterGate) {
+        var subText = "Wejdź do bramy!";
+        var subSize = clamp(Math.round(fontSize * 0.8), 12, 17);
+        ctx.font = "700 " + subSize + "px 'Segoe UI', system-ui, sans-serif";
+        var stw = ctx.measureText(subText).width;
+        var sbw = stw + 22;
+        var sbh = subSize + 10;
+        var sbx = cx - sbw / 2;
+        var sby = by + bh + 8;
+
+        roundedRectPath(ctx, sbx, sby, sbw, sbh, sbh / 2);
+        ctx.fillStyle = "rgba(6, 78, 59, 0.9)";
+        ctx.fill();
+        ctx.strokeStyle = "#6ee7b7";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#ecfdf5";
+        ctx.fillText(subText, cx, sby + sbh / 2 + 0.5);
+      }
+
       ctx.restore();
     }
 
@@ -795,11 +888,25 @@
 
       var bumpOffR = 0;
       var bumpOffC = 0;
+      var strainProgress = 0;
+      var strainPhase = 0;
+      var strainBoxR = 0;
+      var strainBoxC = 0;
       if (anim && anim.type === "bump" && anim.duration > 0) {
         var bt = Math.min(1, (nowMs - anim.start) / anim.duration);
         var recoil = Math.sin(bt * Math.PI) * 0.16;
         bumpOffR = anim.dr * recoil;
         bumpOffC = anim.dc * recoil;
+      } else if (anim && anim.type === "strain" && anim.duration > 0) {
+        strainPhase = clamp((nowMs - anim.start) / anim.duration, 0, 1);
+        strainProgress = Math.sin(strainPhase * Math.PI);
+        var tremble = Math.sin(strainPhase * Math.PI * 12) * 0.035 * strainProgress;
+        bumpOffR = anim.dr * 0.22 * strainProgress + anim.dc * tremble;
+        bumpOffC = anim.dc * 0.22 * strainProgress - anim.dr * tremble;
+
+        var boxRattle = Math.sin(strainPhase * Math.PI * 16) * 0.025 * strainProgress;
+        strainBoxR = anim.dr * 0.045 * strainProgress + anim.dc * boxRattle;
+        strainBoxC = anim.dc * 0.045 * strainProgress - anim.dr * boxRattle;
       }
 
       for (var i = 0; i < state.boxes.length; i++) {
@@ -809,6 +916,9 @@
         if (anim && anim.type === "move" && anim.pushedBoxId === box.id && moveT < 1) {
           drawR = anim.boxFromR + (box.r - anim.boxFromR) * easedMove;
           drawC = anim.boxFromC + (box.c - anim.boxFromC) * easedMove;
+        } else if (anim && anim.type === "strain" && anim.boxId === box.id) {
+          drawR += strainBoxR;
+          drawC += strainBoxC;
         }
         var onPlate = state.plates.has(box.r + "," + box.c);
         drawBox(ox + drawC * s, oy + drawR * s, s, onPlate, timeSec);
@@ -819,11 +929,11 @@
       if (anim && anim.type === "move" && moveT < 1) {
         pR = anim.fromR + (state.player.r - anim.fromR) * easedMove;
         pC = anim.fromC + (state.player.c - anim.fromC) * easedMove;
-      } else if (anim && anim.type === "bump") {
+      } else if (anim && (anim.type === "bump" || anim.type === "strain")) {
         pR += bumpOffR;
         pC += bumpOffC;
       }
-      drawPlayer(ox + pC * s, oy + pR * s, s, state.player.dir, timeSec);
+      drawPlayer(ox + pC * s, oy + pR * s, s, state.player.dir, timeSec, strainProgress, strainPhase);
 
       drawParticles();
 

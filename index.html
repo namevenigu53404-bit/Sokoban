@@ -40,6 +40,9 @@
             </div>
           </div>
         </div>
+        <div id="gate-open-banner" class="gate-open-banner hidden" role="status" aria-live="polite">
+          🔓 Wszystkie przełączniki aktywne! Brama otwarta — wejdź do bramy, aby ukończyć poziom!
+        </div>
         <div class="canvas-frame">
           <canvas id="game-canvas" width="600" height="440" aria-label="Gra Labirynt Sokobana"></canvas>
         </div>
@@ -85,10 +88,7 @@
         </div>
 
         <div class="card controls-card">
-          <div class="btn-row">
-            <button id="btn-undo" type="button" class="btn btn-primary" disabled>↩ Cofnij (Z)</button>
-            <button id="btn-restart" type="button" class="btn btn-secondary">↻ Restart (R)</button>
-          </div>
+          <button id="btn-restart" type="button" class="btn btn-primary btn-full">↻ Zacznij od nowa (R)</button>
           <div class="btn-row">
             <button id="btn-prev" type="button" class="btn btn-ghost">← Poprzedni</button>
             <button id="btn-next" type="button" class="btn btn-ghost">Następny →</button>
@@ -115,7 +115,7 @@
             <li><span class="swatch swatch-exit-open"></span> Otwarte wyjście — zdjęcie uwolnione</li>
           </ul>
           <p class="keys-hint">
-            Klawisze: <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> ruch • <kbd>Z</kbd> cofnij • <kbd>R</kbd> restart • <kbd>[</kbd><kbd>]</kbd> poziom
+            Klawisze: <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> ruch • <kbd>R</kbd> restart • <kbd>[</kbd><kbd>]</kbd> poziom
           </p>
         </div>
       </aside>
@@ -144,33 +144,11 @@
       <div class="lb-toolbar">
         <select id="lb-level-select" class="lb-select" aria-label="Wybierz poziom"></select>
         <button id="btn-lb-refresh" type="button" class="btn btn-secondary">↻ Odśwież</button>
-        <button id="btn-lb-config-toggle" type="button" class="btn btn-ghost">⚙ Konfiguracja Supabase</button>
       </div>
 
       <div class="lb-status-row">
         <span id="lb-mode-badge" class="mode-badge mode-local">Tryb lokalny</span>
         <span class="lb-hint">Ranking sortowany od najkrótszego czasu (potem najmniejsza liczba ruchów).</span>
-      </div>
-
-      <div id="lb-config-panel" class="lb-config-panel hidden">
-        <p class="lb-config-note">
-          Aby włączyć tabelę wyników online na bazie <strong>supabase.com</strong>, utwórz projekt, uruchom w SQL Editor plik <code>supabase/schema.sql</code> i wklej poniżej <em>Project URL</em> oraz klucz <em>anon / publishable</em> (albo wpisz je na stałe w <code>js/supabase-config.js</code>).
-        </p>
-        <div class="lb-config-fields">
-          <label class="field">
-            <span>Project URL</span>
-            <input id="sb-url-input" type="url" placeholder="https://twoj-projekt.supabase.co" autocomplete="off">
-          </label>
-          <label class="field">
-            <span>Anon / Publishable Key</span>
-            <input id="sb-key-input" type="text" placeholder="eyJhbGciOi..." autocomplete="off">
-          </label>
-        </div>
-        <div class="lb-config-actions">
-          <button id="btn-sb-save" type="button" class="btn btn-primary">Zapisz i testuj</button>
-          <button id="btn-sb-clear" type="button" class="btn btn-ghost">Wyczyść</button>
-          <span id="sb-config-status" class="form-status"></span>
-        </div>
       </div>
 
       <div class="lb-table-wrap">
@@ -187,6 +165,21 @@
           <tbody id="lb-tbody"></tbody>
         </table>
         <p id="lb-empty" class="lb-empty">Ładowanie wyników...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal braku rozwiązania (deadlock) -->
+  <div id="deadlock-modal" class="modal modal-soft hidden" role="dialog" aria-modal="true" aria-labelledby="deadlock-title">
+    <div class="modal-box modal-deadlock">
+      <div class="deadlock-icon" aria-hidden="true">⛔</div>
+      <h2 id="deadlock-title">Brak możliwości rozwiązania!</h2>
+      <p class="deadlock-subtitle">
+        Skrzynie zostały zablokowane — nie da się już ukończyć tego poziomu. Zacznij od nowa, aby spróbować jeszcze raz.
+      </p>
+      <div class="win-actions">
+        <button id="btn-deadlock-levels" type="button" class="btn btn-ghost">Wybierz inny poziom</button>
+        <button id="btn-deadlock-retry" type="button" class="btn btn-primary">↻ Zacznij od nowa (R)</button>
       </div>
     </div>
   </div>

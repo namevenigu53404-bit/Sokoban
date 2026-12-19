@@ -145,6 +145,40 @@ body {
   color: var(--crimson-light);
 }
 
+.gate-open-banner {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #ecfdf5;
+  background: linear-gradient(90deg, rgba(5, 150, 105, 0.92), rgba(16, 185, 129, 0.92), rgba(217, 119, 6, 0.9));
+  border: 1.5px solid #a7f3d0;
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.48), 0 8px 20px rgba(0, 0, 0, 0.35);
+  animation: gateBannerPop 0.35s cubic-bezier(0.22, 1, 0.36, 1), gateBannerPulse 1.8s ease-in-out infinite 0.35s;
+}
+
+@keyframes gateBannerPop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gateBannerPulse {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.42), 0 8px 20px rgba(0, 0, 0, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(110, 231, 183, 0.72), 0 8px 22px rgba(0, 0, 0, 0.4);
+  }
+}
+
 /* Gate Window Preview Card */
 .gate-preview-card {
   display: flex;
@@ -464,6 +498,10 @@ body {
   gap: 8px;
 }
 
+.btn-full {
+  width: 100%;
+}
+
 /* D-pad */
 .dpad-card {
   padding: 10px;
@@ -745,37 +783,6 @@ code {
   color: var(--text-muted);
 }
 
-.lb-config-panel {
-  background: #10151d;
-  border: 1px solid rgba(251, 191, 36, 0.25);
-  border-radius: 12px;
-  padding: 12px 14px;
-  margin-bottom: 14px;
-}
-
-.lb-config-note {
-  margin: 0 0 10px;
-  font-size: 0.8rem;
-  line-height: 1.45;
-  color: #cbd5e1;
-}
-
-.lb-config-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.76rem;
-  color: var(--text-muted);
-}
-
-.field input,
 .win-score-row input {
   padding: 8px 10px;
   border-radius: 8px;
@@ -786,18 +793,10 @@ code {
   font-size: 0.85rem;
 }
 
-.field input:focus,
 .win-score-row input:focus,
 .lb-select:focus {
   outline: none;
   border-color: var(--amber-light);
-}
-
-.lb-config-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .lb-table-wrap {
@@ -858,6 +857,35 @@ code {
   text-align: center;
   font-size: 0.86rem;
   color: var(--text-muted);
+}
+
+/* Deadlock Modal */
+.modal-soft {
+  background: rgba(12, 5, 8, 0.62);
+}
+
+.modal-deadlock {
+  text-align: center;
+  border-color: rgba(251, 113, 133, 0.5);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 32px rgba(244, 63, 94, 0.25);
+}
+
+.deadlock-icon {
+  font-size: 2.6rem;
+  margin-bottom: 6px;
+}
+
+.modal-deadlock h2 {
+  margin: 0 0 8px;
+  font-size: 1.32rem;
+  color: #ffe4e6;
+}
+
+.deadlock-subtitle {
+  margin: 0 0 18px;
+  font-size: 0.9rem;
+  line-height: 1.48;
+  color: #cbd5e1;
 }
 
 /* Win Modal */
@@ -968,10 +996,6 @@ code {
   .topbar {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  .lb-config-fields {
-    grid-template-columns: 1fr;
   }
 
   .win-stats {

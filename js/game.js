@@ -1,11 +1,14 @@
-/* Labirynt Sokobana — Główna logika gry, timer, brama ze zdjęciami i ranking online Top 10 */
+/* Labirynt Sokobana — Główna logika gry, timer, brama ze zdjęciami, deadlock i ranking online Top 10 */
 (function () {
   "use strict";
 
   var PROGRESS_KEY = "sokoban_maze_progress";
   var MOVE_DURATION_MS = 105;
   var BUMP_DURATION_MS = 140;
+  var STRAIN_DURATION_MS = 460;
   var LIBERATION_DURATION_MS = 1650;
+  var DEADLOCK_BFS_MAX_STATES = 35000;
+  var DEADLOCK_BFS_MAX_MS = 35;
 
   var levels = window.SOKOBAN_LEVELS || [];
   var gatePhotos = window.SOKOBAN_GATE_PHOTOS || [];
@@ -20,6 +23,7 @@
   var renderer = null;
   var lastTime = performance.now();
   var winTimerId = null;
+  var deadlockTimerId = null;
   var currentWinSubmitted = false;
   var lbRequestSeq = 0;
 
@@ -32,6 +36,7 @@
   function cacheDom() {
     el.canvas = document.getElementById("game-canvas");
     el.statusPill = document.getElementById("status-pill");
+    el.gateOpenBanner = document.getElementById("gate-open-banner");
     el.gateWindow = document.getElementById("gate-window");
     el.gatePhotoImg = document.getElementById("gate-photo-img");
     el.gateCaption = document.getElementById("gate-caption");
@@ -45,7 +50,6 @@
     el.statPar = document.getElementById("stat-par");
     el.statBestTime = document.getElementById("stat-best-time");
     el.statBest = document.getElementById("stat-best");
-    el.btnUndo = document.getElementById("btn-undo");
     el.btnRestart = document.getElementById("btn-restart");
     el.btnPrev = document.getElementById("btn-prev");
     el.btnNext = document.getElementById("btn-next");
@@ -56,6 +60,10 @@
     el.levelsModal = document.getElementById("levels-modal");
     el.levelsGrid = document.getElementById("levels-grid");
     el.btnCloseLevels = document.getElementById("btn-close-levels");
+
+    el.deadlockModal = document.getElementById("deadlock-modal");
+    el.btnDeadlockRetry = document.getElementById("btn-deadlock-retry");
+    el.btnDeadlockLevels = document.getElementById("btn-deadlock-levels");
 
     el.winModal = document.getElementById("win-modal");
     el.winPhotoImg = document.getElementById("win-photo-img");
@@ -81,13 +89,6 @@
     el.btnCloseLb = document.getElementById("btn-close-leaderboard");
     el.lbModeBadge = document.getElementById("lb-mode-badge");
     el.btnLbRefresh = document.getElementById("btn-lb-refresh");
-    el.btnLbConfigToggle = document.getElementById("btn-lb-config-toggle");
-    el.lbConfigPanel = document.getElementById("lb-config-panel");
-    el.sbUrlInput = document.getElementById("sb-url-input");
-    el.sbKeyInput = document.getElementById("sb-key-input");
-    el.btnSbSave = document.getElementById("btn-sb-save");
-    el.btnSbClear = document.getElementById("btn-sb-clear");
-    el.sbConfigStatus = document.getElementById("sb-config-status");
     el.lbTbody = document.getElementById("lb-tbody");
     el.lbEmpty = document.getElementById("lb-empty");
 
@@ -133,6 +134,70 @@
     return chosen;
   }
 
+  /* Reverse-pull BFS from all pressure plates to find squares a box can never leave */
+  function computeDeadSquares(walls, rows, cols, plates, exit) {
+    var dead = new Set();
+    if (plates.size === 0) return dead;
+
+    var reachable = new Set();
+    var queue = [];
+    var dirs = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1]
+    ];
+
+    function isOpen(r, c) {
+      if (r < 0 || r >= rows || c < 0 || c >= cols) return false;
+      if (walls[r][c]) return false;
+      if (r === exit.r && c === exit.c) return false;
+      return true;
+    }
+
+    plates.forEach(function (key) {
+      if (!reachable.has(key)) {
+        reachable.add(key);
+        var parts = key.split(",");
+        queue.push([parseInt(parts[0], 10), parseInt(parts[1], 10)]);
+      }
+    });
+
+    var head = 0;
+    while (head < queue.length) {
+      var cur = queue[head++];
+      var cr = cur[0];
+      var cc = cur[1];
+      for (var i = 0; i < 4; i++) {
+        var dr = dirs[i][0];
+        var dc = dirs[i][1];
+        // Reverse pull: box moves from (cr - dr, cc - dc) to (cr, cc); player stood at (cr - 2*dr, cc - 2*dc)
+        var br = cr - dr;
+        var bc = cc - dc;
+        var pr = cr - 2 * dr;
+        var pc = cc - 2 * dc;
+        if (isOpen(br, bc) && isOpen(pr, pc)) {
+          var bKey = br + "," + bc;
+          if (!reachable.has(bKey)) {
+            reachable.add(bKey);
+            queue.push([br, bc]);
+          }
+        }
+      }
+    }
+
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        if (!isOpen(r, c)) continue;
+        var k = r + "," + c;
+        if (!reachable.has(k)) {
+          dead.add(k);
+        }
+      }
+    }
+    return dead;
+  }
+
   function parseLevel(levelDef) {
     var grid = levelDef.grid;
     var rows = grid.length;
@@ -164,12 +229,15 @@
       walls.push(wallRow);
     }
 
+    var deadSquares = computeDeadSquares(walls, rows, cols, plates, exit);
+
     var levelState = {
       def: levelDef,
       rows: rows,
       cols: cols,
       walls: walls,
       plates: plates,
+      deadSquares: deadSquares,
       boxes: boxes,
       player: player,
       exit: exit,
@@ -177,8 +245,8 @@
       pushes: 0,
       elapsedMs: 0,
       timerStarted: false,
-      undoStack: [],
       won: false,
+      deadlocked: false,
       wasUnlocked: false,
       gatePhoto: pickRandomPhoto(),
       liberated: false,
@@ -200,6 +268,191 @@
 
     levelState.wasUnlocked = levelState.isUnlocked();
     return levelState;
+  }
+
+  /* Two-layer deadlock detector:
+   * 1) Instant structural checks (dead squares + 2x2 frozen blocks) when plates > 0
+   * 2) Bounded exact forward BFS proving unsolvability with zero false positives */
+  function isStateDeadlocked(st) {
+    if (!st || st.won) return false;
+    var rows = st.rows;
+    var cols = st.cols;
+    var totalCells = rows * cols;
+    var totalBoxes = st.boxes.length;
+    var totalPlates = st.plates.size;
+
+    // Layer 1: instant checks for levels with pressure plates
+    if (totalPlates > 0) {
+      var spare = totalBoxes - totalPlates;
+      var boxMap = new Uint8Array(totalCells);
+      var wallOrExit = new Uint8Array(totalCells);
+
+      for (var r0 = 0; r0 < rows; r0++) {
+        for (var c0 = 0; c0 < cols; c0++) {
+          if (st.walls[r0][c0] || (r0 === st.exit.r && c0 === st.exit.c)) {
+            wallOrExit[r0 * cols + c0] = 1;
+          }
+        }
+      }
+      for (var bi = 0; bi < totalBoxes; bi++) {
+        boxMap[st.boxes[bi].r * cols + st.boxes[bi].c] = 1;
+      }
+
+      var permanentDeadSet = new Set();
+      for (var b = 0; b < totalBoxes; b++) {
+        var box = st.boxes[b];
+        var key = box.r + "," + box.c;
+        if (st.deadSquares.has(key)) {
+          permanentDeadSet.add(box.r * cols + box.c);
+        }
+      }
+
+      // Detect 2x2 frozen blocks (all 4 tiles are wall/exit/box)
+      for (var rr = 0; rr < rows - 1; rr++) {
+        for (var cc = 0; cc < cols - 1; cc++) {
+          var i00 = rr * cols + cc;
+          var i01 = i00 + 1;
+          var i10 = i00 + cols;
+          var i11 = i10 + 1;
+          var solid =
+            (wallOrExit[i00] || boxMap[i00]) &&
+            (wallOrExit[i01] || boxMap[i01]) &&
+            (wallOrExit[i10] || boxMap[i10]) &&
+            (wallOrExit[i11] || boxMap[i11]);
+          if (solid) {
+            var quad = [i00, i01, i10, i11];
+            for (var qi = 0; qi < 4; qi++) {
+              var qIdx = quad[qi];
+              if (boxMap[qIdx]) {
+                var qr = Math.floor(qIdx / cols);
+                var qc = qIdx % cols;
+                if (!st.plates.has(qr + "," + qc)) {
+                  permanentDeadSet.add(qIdx);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (permanentDeadSet.size > spare) {
+        return true;
+      }
+    }
+
+    // Layer 2: bounded exact forward BFS
+    var isWall = new Uint8Array(totalCells);
+    var isPlate = new Uint8Array(totalCells);
+    var isDead = new Uint8Array(totalCells);
+    var exitIdx = st.exit.r * cols + st.exit.c;
+
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var idx = r * cols + c;
+        if (st.walls[r][c]) isWall[idx] = 1;
+      }
+    }
+
+    var plateIndices = [];
+    st.plates.forEach(function (pk) {
+      var pts = pk.split(",");
+      var pIdx = parseInt(pts[0], 10) * cols + parseInt(pts[1], 10);
+      isPlate[pIdx] = 1;
+      plateIndices.push(pIdx);
+    });
+
+    st.deadSquares.forEach(function (dk) {
+      var pts = dk.split(",");
+      isDead[parseInt(pts[0], 10) * cols + parseInt(pts[1], 10)] = 1;
+    });
+
+    var startBoxes = [];
+    for (var i = 0; i < totalBoxes; i++) {
+      startBoxes.push(st.boxes[i].r * cols + st.boxes[i].c);
+    }
+    startBoxes.sort(function (a, b) { return a - b; });
+
+    var startPlayer = st.player.r * cols + st.player.c;
+    var useDeadPruning = totalPlates > 0 && totalBoxes === totalPlates;
+    var dIdx = [-cols, cols, -1, 1];
+    var drArr = [-1, 1, 0, 0];
+    var dcArr = [0, 0, -1, 1];
+
+    function boxesContain(arr, val) {
+      for (var j = 0; j < arr.length; j++) {
+        if (arr[j] === val) return j;
+      }
+      return -1;
+    }
+
+    function allPlatesCovered(arr) {
+      for (var j = 0; j < plateIndices.length; j++) {
+        if (boxesContain(arr, plateIndices[j]) === -1) return false;
+      }
+      return true;
+    }
+
+    var startKey = startPlayer + "|" + startBoxes.join(",");
+    var visited = new Set();
+    visited.add(startKey);
+    var queue = [[startPlayer, startBoxes]];
+    var head = 0;
+    var startTime = performance.now();
+
+    while (head < queue.length) {
+      if (visited.size > DEADLOCK_BFS_MAX_STATES || (head & 255) === 0 && performance.now() - startTime > DEADLOCK_BFS_MAX_MS) {
+        return false; // Indeterminate within budget -> do not trigger false positive
+      }
+
+      var cur = queue[head++];
+      var pIdx = cur[0];
+      var bs = cur[1];
+      var unlocked = totalPlates === 0 || allPlatesCovered(bs);
+
+      if (pIdx === exitIdx && unlocked) {
+        return false; // Solvable!
+      }
+
+      var pr = Math.floor(pIdx / cols);
+      var pc = pIdx % cols;
+
+      for (var d = 0; d < 4; d++) {
+        var nr = pr + drArr[d];
+        var nc = pc + dcArr[d];
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        var nIdx = pIdx + dIdx[d];
+        if (isWall[nIdx]) continue;
+        if (nIdx === exitIdx && !unlocked) continue;
+
+        var bPos = boxesContain(bs, nIdx);
+        if (bPos !== -1) {
+          var bnr = nr + drArr[d];
+          var bnc = nc + dcArr[d];
+          if (bnr < 0 || bnr >= rows || bnc < 0 || bnc >= cols) continue;
+          var bnIdx = nIdx + dIdx[d];
+          if (isWall[bnIdx] || bnIdx === exitIdx || boxesContain(bs, bnIdx) !== -1) continue;
+          if (useDeadPruning && isDead[bnIdx]) continue;
+
+          var nbs = bs.slice();
+          nbs[bPos] = bnIdx;
+          nbs.sort(function (a, b) { return a - b; });
+          var stKey = nIdx + "|" + nbs.join(",");
+          if (!visited.has(stKey)) {
+            visited.add(stKey);
+            queue.push([nIdx, nbs]);
+          }
+        } else {
+          var stKey2 = nIdx + "|" + bs.join(",");
+          if (!visited.has(stKey2)) {
+            visited.add(stKey2);
+            queue.push([nIdx, bs]);
+          }
+        }
+      }
+    }
+
+    // Queue exhausted without reaching unlocked exit -> mathematically unsolvable!
+    return true;
   }
 
   function findBoxIndexAt(r, c) {
@@ -254,7 +507,8 @@
     return (
       !el.levelsModal.classList.contains("hidden") ||
       !el.winModal.classList.contains("hidden") ||
-      !el.lbModal.classList.contains("hidden")
+      !el.lbModal.classList.contains("hidden") ||
+      !el.deadlockModal.classList.contains("hidden")
     );
   }
 
@@ -271,10 +525,13 @@
     el.winModal.classList.add("hidden");
   }
 
+  function closeDeadlockModal() {
+    el.deadlockModal.classList.add("hidden");
+  }
+
   function openLeaderboardModal(levelId) {
     var targetId = levelId != null ? Number(levelId) : state ? state.def.id : 1;
     populateLeaderboardSelect(targetId);
-    syncConfigInputs();
     el.lbModal.classList.remove("hidden");
     fetchAndRenderLeaderboard(targetId);
   }
@@ -283,7 +540,7 @@
     el.lbModal.classList.add("hidden");
   }
 
-  function triggerLiberation() {
+  function triggerLiberation(promptEnterGate) {
     state.liberated = true;
     if (state.gatePhoto) {
       state.liberation = {
@@ -291,7 +548,8 @@
         fromR: state.exit.r,
         fromC: state.exit.c,
         start: performance.now(),
-        duration: LIBERATION_DURATION_MS
+        duration: LIBERATION_DURATION_MS,
+        promptEnterGate: Boolean(promptEnterGate)
       };
     }
     renderer.spawnParticles(state.exit.r, state.exit.c, "#34d399", 24, 2.0);
@@ -325,7 +583,7 @@
       }
     } else if (unlocked) {
       el.gateWindow.classList.add("is-released");
-      el.gateCaption.textContent = "Uwolniono!";
+      el.gateCaption.textContent = "Uwolniono! Wejdź do bramy";
       el.gateCaption.className = "gate-caption is-free";
     } else {
       el.gateWindow.classList.remove("is-released");
@@ -340,11 +598,16 @@
       clearTimeout(winTimerId);
       winTimerId = null;
     }
+    if (deadlockTimerId !== null) {
+      clearTimeout(deadlockTimerId);
+      deadlockTimerId = null;
+    }
     currentIndex = index;
     state = parseLevel(levels[currentIndex]);
     anim = null;
     currentWinSubmitted = false;
     closeWinModal();
+    closeDeadlockModal();
     if (renderer) {
       renderer.clearParticles();
       renderer.resize(state.rows, state.cols);
@@ -357,7 +620,7 @@
   }
 
   function tryMove(dr, dc) {
-    if (!state || state.won || isModalOpen()) return;
+    if (!state || state.won || state.deadlocked || isModalOpen()) return;
     audio.init();
 
     var dir = dirName(dr, dc);
@@ -391,15 +654,13 @@
         (bnr === state.exit.r && bnc === state.exit.c)
       ) {
         state.player.dir = dir;
-        triggerBump(dr, dc);
+        triggerStrain(dr, dc, state.boxes[boxIdx]);
         return;
       }
 
       if (!state.timerStarted) {
         state.timerStarted = true;
       }
-
-      saveSnapshot();
 
       var box = state.boxes[boxIdx];
       var fromR = state.player.r;
@@ -439,7 +700,7 @@
       }
 
       if (nowUnlocked && !state.wasUnlocked) {
-        triggerLiberation();
+        triggerLiberation(true);
         audio.playGateUnlock();
       } else if (!nowUnlocked && state.wasUnlocked) {
         state.liberated = false;
@@ -449,6 +710,11 @@
       }
       state.wasUnlocked = nowUnlocked;
 
+      if (!state.won && isStateDeadlocked(state)) {
+        handleDeadlock();
+        return;
+      }
+
       updateHud();
       return;
     }
@@ -457,7 +723,6 @@
       state.timerStarted = true;
     }
 
-    saveSnapshot();
     var pFromR = state.player.r;
     var pFromC = state.player.c;
     state.player.r = nr;
@@ -495,40 +760,33 @@
     audio.playBump();
   }
 
-  function saveSnapshot() {
-    var boxCopy = [];
-    for (var i = 0; i < state.boxes.length; i++) {
-      boxCopy.push({ id: state.boxes[i].id, r: state.boxes[i].r, c: state.boxes[i].c });
-    }
-    state.undoStack.push({
-      playerR: state.player.r,
-      playerC: state.player.c,
-      playerDir: state.player.dir,
-      boxes: boxCopy,
-      moves: state.moves,
-      pushes: state.pushes,
-      wasUnlocked: state.wasUnlocked
-    });
+  function triggerStrain(dr, dc, box) {
+    anim = {
+      type: "strain",
+      start: performance.now(),
+      duration: STRAIN_DURATION_MS,
+      dr: dr,
+      dc: dc,
+      boxId: box.id,
+      boxR: box.r,
+      boxC: box.c
+    };
+    renderer.spawnParticles(box.r + dr * 0.45, box.c + dc * 0.45, "#cbd5e1", 5, 0.7);
+    audio.playStrain();
   }
 
-  function undoMove() {
-    if (!state || state.won || isModalOpen() || state.undoStack.length === 0) return;
-    audio.init();
-    var snap = state.undoStack.pop();
-    state.player.r = snap.playerR;
-    state.player.c = snap.playerC;
-    state.player.dir = snap.playerDir;
-    state.boxes = snap.boxes;
-    state.moves = snap.moves;
-    state.pushes = snap.pushes;
-    state.wasUnlocked = state.isUnlocked();
-    if (!state.wasUnlocked) {
-      state.liberated = false;
-      state.liberation = null;
-    }
-    anim = null;
-    audio.playUndo();
+  function handleDeadlock() {
+    state.deadlocked = true;
+    state.liberation = null;
+    audio.playDeadlock();
     updateHud();
+
+    deadlockTimerId = window.setTimeout(function () {
+      deadlockTimerId = null;
+      if (state && state.deadlocked) {
+        el.deadlockModal.classList.remove("hidden");
+      }
+    }, 220);
   }
 
   function handleWin() {
@@ -559,10 +817,9 @@
     };
     saveProgress();
 
-    // On Level 1 (0 plates), liberate the photo right when stepping into the exit
     var showDelay = 280;
     if (state.plates.size === 0 && !state.liberated) {
-      triggerLiberation();
+      triggerLiberation(false);
       showDelay = 750;
     } else {
       renderer.spawnParticles(state.exit.r, state.exit.c, "#6ee7b7", 30, 2.2);
@@ -612,8 +869,8 @@
       ? "Wyślij do Top 10"
       : "Zapisz w Top 10";
     el.winSubmitStatus.textContent = lb.isOnlineConfigured()
-      ? "Połączono z rankingiem online Supabase."
-      : "Tryb lokalny (skonfiguruj Supabase w oknie Top 10, aby publikować online).";
+      ? "Połączono z rankingiem online."
+      : "Tryb lokalny — wynik zostanie zapisany w przeglądarce.";
     el.winSubmitStatus.className = "form-status";
 
     el.btnWinNext.textContent = isLast ? "Zagraj od nowa" : "Następny poziom";
@@ -650,15 +907,24 @@
       ? String(rec.bestMoves)
       : "—";
 
-    el.btnUndo.disabled = state.undoStack.length === 0 || state.won;
     el.btnPrev.disabled = currentIndex === 0;
     el.btnNext.disabled = currentIndex === levels.length - 1;
 
-    if (totalPlates === 0) {
-      el.statusPill.textContent = "Brama otwarta — utoruj drogę i uwolnij postać!";
+    var showGateBanner = totalPlates > 0 && unlocked && !state.won && !state.deadlocked;
+    if (showGateBanner) {
+      el.gateOpenBanner.classList.remove("hidden");
+    } else {
+      el.gateOpenBanner.classList.add("hidden");
+    }
+
+    if (state.deadlocked) {
+      el.statusPill.textContent = "⛔ Brak możliwości rozwiązania — naciśnij R, aby zacząć od nowa";
+      el.statusPill.className = "status-pill status-locked";
+    } else if (totalPlates === 0) {
+      el.statusPill.textContent = "Brama otwarta — utoruj drogę i wejdź do wyjścia!";
       el.statusPill.className = "status-pill status-unlocked";
     } else if (unlocked) {
-      el.statusPill.textContent = "Brama otwarta! (" + activePlates + "/" + totalPlates + ") — uwolniono! Wejdź do wyjścia";
+      el.statusPill.textContent = "Brama otwarta! (" + activePlates + "/" + totalPlates + ") — wejdź do bramy!";
       el.statusPill.className = "status-pill status-unlocked";
     } else {
       el.statusPill.textContent = "Brama zamknięta — przełączniki: " + activePlates + " / " + totalPlates;
@@ -751,18 +1017,12 @@
     el.lbLevelSelect.value = String(selectedId);
   }
 
-  function syncConfigInputs() {
-    var cfg = lb.getConfig();
-    el.sbUrlInput.value = cfg.url || "";
-    el.sbKeyInput.value = cfg.anonKey || "";
-  }
-
   function fetchAndRenderLeaderboard(levelId) {
     var reqId = ++lbRequestSeq;
     el.lbTbody.innerHTML = "";
     el.lbEmpty.textContent = "Ładowanie wyników...";
     el.lbEmpty.classList.remove("hidden");
-    el.lbModeBadge.textContent = lb.isOnlineConfigured() ? "Łączenie z Supabase..." : "Tryb lokalny";
+    el.lbModeBadge.textContent = lb.isOnlineConfigured() ? "Łączenie z rankingiem..." : "Tryb lokalny";
     el.lbModeBadge.className = "mode-badge " + (lb.isOnlineConfigured() ? "mode-online" : "mode-local");
 
     lb.getTopScores(levelId).then(function (result) {
@@ -772,10 +1032,10 @@
         el.lbModeBadge.textContent = "Online (Supabase)";
         el.lbModeBadge.className = "mode-badge mode-online";
       } else if (result.error) {
-        el.lbModeBadge.textContent = "Offline / Błąd Supabase";
+        el.lbModeBadge.textContent = "Offline / Błąd połączenia";
         el.lbModeBadge.className = "mode-badge mode-error";
       } else {
-        el.lbModeBadge.textContent = "Tryb lokalny (brak klucza Supabase)";
+        el.lbModeBadge.textContent = "Tryb lokalny";
         el.lbModeBadge.className = "mode-badge mode-local";
       }
 
@@ -843,8 +1103,8 @@
         currentWinSubmitted = true;
         el.btnWinSubmit.textContent = "Zapisano ✓";
         el.winSubmitStatus.textContent = res.mode === "online"
-          ? "Wynik opublikowany w rankingu online Supabase!"
-          : "Wynik zapisany lokalnie (skonfiguruj Supabase, aby dzielić się online).";
+          ? "Wynik opublikowany w rankingu online!"
+          : "Wynik zapisany lokalnie w przeglądarce.";
         el.winSubmitStatus.className = "form-status is-ok";
       } else {
         el.btnWinSubmit.disabled = false;
@@ -853,35 +1113,6 @@
         el.winSubmitStatus.className = "form-status is-err";
       }
     });
-  }
-
-  function handleSaveSupabaseConfig() {
-    var url = el.sbUrlInput.value.trim();
-    var key = el.sbKeyInput.value.trim();
-    el.btnSbSave.disabled = true;
-    el.sbConfigStatus.textContent = "Testowanie połączenia z Supabase...";
-    el.sbConfigStatus.className = "form-status";
-
-    lb.testConnection(url, key).then(function (res) {
-      el.btnSbSave.disabled = false;
-      if (res.ok) {
-        lb.saveConfigOverride(url, key);
-        el.sbConfigStatus.textContent = "Połączenie działa! Konfiguracja zapisana.";
-        el.sbConfigStatus.className = "form-status is-ok";
-        fetchAndRenderLeaderboard(Number(el.lbLevelSelect.value));
-      } else {
-        el.sbConfigStatus.textContent = "Błąd połączenia: " + res.error;
-        el.sbConfigStatus.className = "form-status is-err";
-      }
-    });
-  }
-
-  function handleClearSupabaseConfig() {
-    lb.clearConfigOverride();
-    syncConfigInputs();
-    el.sbConfigStatus.textContent = "Usunięto własną konfigurację z przeglądarki.";
-    el.sbConfigStatus.className = "form-status";
-    fetchAndRenderLeaderboard(Number(el.lbLevelSelect.value));
   }
 
   function isFormElementFocused() {
@@ -906,6 +1137,17 @@
       if (key === "Escape") {
         e.preventDefault();
         closeLevelsModal();
+      }
+      return;
+    }
+
+    if (!el.deadlockModal.classList.contains("hidden")) {
+      if (key === "r" || key === "R" || key === "Enter") {
+        e.preventDefault();
+        restartLevel();
+      } else if (key === "Escape") {
+        e.preventDefault();
+        closeDeadlockModal();
       }
       return;
     }
@@ -945,14 +1187,6 @@
     } else if (key === "ArrowRight" || key === "d" || key === "D") {
       e.preventDefault();
       tryMove(0, 1);
-    } else if (
-      key === "z" ||
-      key === "Z" ||
-      key === "Backspace" ||
-      ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "z")
-    ) {
-      e.preventDefault();
-      undoMove();
     } else if (key === "r" || key === "R") {
       e.preventDefault();
       restartLevel();
@@ -996,7 +1230,6 @@
     el.canvas.addEventListener("touchstart", handleTouchStart, { passive: true });
     el.canvas.addEventListener("touchend", handleTouchEnd, { passive: true });
 
-    el.btnUndo.addEventListener("click", undoMove);
     el.btnRestart.addEventListener("click", restartLevel);
     el.btnPrev.addEventListener("click", function () {
       if (currentIndex > 0) loadLevel(currentIndex - 1);
@@ -1008,6 +1241,15 @@
     el.btnCloseLevels.addEventListener("click", closeLevelsModal);
     el.levelsModal.addEventListener("click", function (e) {
       if (e.target === el.levelsModal) closeLevelsModal();
+    });
+
+    el.btnDeadlockRetry.addEventListener("click", restartLevel);
+    el.btnDeadlockLevels.addEventListener("click", function () {
+      closeDeadlockModal();
+      openLevelsModal();
+    });
+    el.deadlockModal.addEventListener("click", function (e) {
+      if (e.target === el.deadlockModal) closeDeadlockModal();
     });
 
     el.btnLeaderboard.addEventListener("click", function () {
@@ -1023,11 +1265,6 @@
     el.btnLbRefresh.addEventListener("click", function () {
       fetchAndRenderLeaderboard(Number(el.lbLevelSelect.value));
     });
-    el.btnLbConfigToggle.addEventListener("click", function () {
-      el.lbConfigPanel.classList.toggle("hidden");
-    });
-    el.btnSbSave.addEventListener("click", handleSaveSupabaseConfig);
-    el.btnSbClear.addEventListener("click", handleClearSupabaseConfig);
 
     el.btnMute.addEventListener("click", function () {
       audio.toggleMute();
@@ -1070,7 +1307,7 @@
     var dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
 
-    if (state && state.timerStarted && !state.won && !isModalOpen()) {
+    if (state && state.timerStarted && !state.won && !state.deadlocked && !isModalOpen()) {
       state.elapsedMs += dt * 1000;
       updateTimerDisplay();
     }
@@ -1097,8 +1334,7 @@
   window.SokobanGame = {
     init: init,
     loadLevel: loadLevel,
-    restartLevel: restartLevel,
-    undoMove: undoMove
+    restartLevel: restartLevel
   };
 
   if (document.readyState === "loading") {
