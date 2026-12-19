@@ -538,6 +538,10 @@
 
   function closeLeaderboardModal() {
     el.lbModal.classList.add("hidden");
+    if (state && state.won) {
+      var nextIdx = currentIndex === levels.length - 1 ? 0 : currentIndex + 1;
+      loadLevel(nextIdx);
+    }
   }
 
   function triggerLiberation(promptEnterGate) {
