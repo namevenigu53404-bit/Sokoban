@@ -485,6 +485,7 @@
   }
 
   function difficultyClass(diff) {
+    if (diff.indexOf("Ekstremalnie") === 0) return "diff-extreme";
     if (diff.indexOf("Bardzo trudny") === 0) return "diff-very-hard";
     if (diff.indexOf("Ekspert") === 0) return "diff-expert";
     if (diff.indexOf("Trudny") === 0) return "diff-hard";
@@ -1001,7 +1002,7 @@
     }
 
     el.winTitle.textContent = isLast
-      ? "Gratulacje! Wszystkie 20 poziomów ukończone!"
+      ? "Gratulacje! Wszystkie " + levels.length + " poziomów ukończone!"
       : "Brama otwarta — uwolniono!";
     el.winSubtitle.textContent = isLast
       ? "Uciekłeś ze wszystkich komnat Labiryntu Sokobana."

@@ -296,7 +296,7 @@ body {
 .canvas-frame {
   width: 100%;
   min-height: 440px;
-  height: min(68vh, 600px);
+  height: min(76vh, 680px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -378,6 +378,13 @@ body {
   background: rgba(168, 85, 247, 0.2);
   color: var(--purple-light);
   border: 1px solid rgba(192, 132, 252, 0.45);
+}
+
+.diff-extreme {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.28), rgba(245, 158, 11, 0.24));
+  color: #fde047;
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
 }
 
 .level-name {

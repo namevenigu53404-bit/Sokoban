@@ -107,13 +107,13 @@
       var pad = isCompact ? 12 : 16;
       var availW = Math.max(240, rect.width - pad);
       var availH = isCompact
-        ? Math.max(180, Math.min(window.innerHeight * 0.44, 420))
+        ? Math.max(240, Math.min(window.innerHeight * 0.56, 520))
         : Math.max(200, rect.height - 16);
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       var tileW = Math.floor(availW / Math.max(1, cols));
       var tileH = Math.floor(availH / Math.max(1, rows));
-      var tileSize = Math.max(22, Math.min(72, Math.min(tileW, tileH)));
+      var tileSize = Math.max(20, Math.min(72, Math.min(tileW, tileH)));
 
       var drawW = tileSize * cols;
       var drawH = tileSize * rows;
