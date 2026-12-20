@@ -7,6 +7,7 @@
   var BUMP_DURATION_MS = 140;
   var STRAIN_DURATION_MS = 460;
   var LIBERATION_DURATION_MS = 1650;
+  var RESCUE_ANIM_DURATION_MS = 2800;
   var DEADLOCK_BFS_MAX_STATES = 35000;
   var DEADLOCK_BFS_MAX_MS = 35;
 
@@ -24,6 +25,7 @@
   var lastTime = performance.now();
   var winTimerId = null;
   var deadlockTimerId = null;
+  var pendingWinPayload = null;
   var currentWinSubmitted = false;
   var lbRequestSeq = 0;
 
@@ -748,6 +750,7 @@
       clearTimeout(winTimerId);
       winTimerId = null;
     }
+    pendingWinPayload = null;
     if (deadlockTimerId !== null) {
       clearTimeout(deadlockTimerId);
       deadlockTimerId = null;
@@ -838,7 +841,9 @@
         fromC: fromC,
         pushedBoxId: box.id,
         boxFromR: boxFromR,
-        boxFromC: boxFromC
+        boxFromC: boxFromC,
+        isPushing: true,
+        stepParity: state.moves % 2
       };
 
       if (isBoxOnPlate && !wasBoxOnPlate) {
@@ -891,9 +896,12 @@
       fromC: pFromC,
       pushedBoxId: null,
       boxFromR: 0,
-      boxFromC: 0
+      boxFromC: 0,
+      isPushing: false,
+      stepParity: state.moves % 2
     };
 
+    renderer.spawnParticles(pFromR, pFromC, "rgba(148, 163, 184, 0.35)", 2, 0.45);
     audio.playStep();
     updateHud();
 
@@ -946,8 +954,35 @@
     }, 220);
   }
 
+  function finishRescueNow() {
+    if (!pendingWinPayload) return;
+    if (winTimerId !== null) {
+      clearTimeout(winTimerId);
+      winTimerId = null;
+    }
+    var payload = pendingWinPayload;
+    pendingWinPayload = null;
+    if (state) state.rescueAnim = null;
+    showWinModal(payload.stars, payload.bestMoves, payload.finalTimeMs);
+  }
+
+  function pickRescueVariant(moves, optimalMoves) {
+    var opt = Math.max(1, optimalMoves || 1);
+    var ratio = moves / opt;
+    var pool;
+    if (ratio > 1.65 || moves >= opt + 35) {
+      pool = ["despair", "watch", "despair", "watch", "pout"];
+    } else if (ratio > 1.15) {
+      pool = ["kiss", "cheer", "weird", "watch", "pout"];
+    } else {
+      pool = ["kiss", "cheer", "kiss", "cheer", "weird"];
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   function handleWin() {
     state.won = true;
+    state.liberation = null;
     var finalTimeMs = Math.max(100, Math.round(state.elapsedMs));
     state.elapsedMs = finalTimeMs;
 
@@ -974,22 +1009,29 @@
     };
     saveProgress();
 
-    var showDelay = 280;
-    if (state.plates.size === 0 && !state.liberated) {
-      triggerLiberation(false);
-      showDelay = 750;
-    } else {
-      renderer.spawnParticles(state.exit.r, state.exit.c, "#6ee7b7", 30, 2.2);
-      renderer.spawnParticles(state.exit.r, state.exit.c, "#fde68a", 20, 1.9);
-    }
+    // Launch Rescue Celebration animation matching player performance (6 funny Princess reactions)
+    var variant = pickRescueVariant(state.moves, def.optimalMoves);
+    state.liberated = true;
+    state.rescueAnim = {
+      start: performance.now(),
+      duration: RESCUE_ANIM_DURATION_MS,
+      variant: variant,
+      photo: state.gatePhoto,
+      knightDir: state.player.dir,
+      moves: state.moves,
+      optimalMoves: def.optimalMoves,
+      timeMs: finalTimeMs
+    };
+
+    renderer.spawnParticles(state.exit.r, state.exit.c, "#f472b6", 20, 2.1);
+    renderer.spawnParticles(state.exit.r, state.exit.c, "#fde68a", 24, 2.3);
+    renderer.spawnParticles(state.exit.r, state.exit.c, "#6ee7b7", 18, 2.0);
 
     audio.playWin();
     updateHud();
 
-    winTimerId = window.setTimeout(function () {
-      winTimerId = null;
-      showWinModal(stars, bestMoves, finalTimeMs);
-    }, showDelay);
+    pendingWinPayload = { stars: stars, bestMoves: bestMoves, finalTimeMs: finalTimeMs };
+    winTimerId = window.setTimeout(finishRescueNow, RESCUE_ANIM_DURATION_MS);
   }
 
   function showWinModal(stars, bestMoves, finalTimeMs) {
@@ -1361,6 +1403,12 @@
 
     if (isFormElementFocused()) return;
 
+    if (pendingWinPayload && (key === "Enter" || key === " " || key === "Escape")) {
+      e.preventDefault();
+      finishRescueNow();
+      return;
+    }
+
     if (key === "ArrowUp" || key === "w" || key === "W") {
       e.preventDefault();
       tryMove(-1, 0);
@@ -1493,7 +1541,17 @@
     window.addEventListener("pointerup", stopDpadRepeat);
     window.addEventListener("pointercancel", stopDpadRepeat);
 
-    el.canvas.addEventListener("touchstart", handleTouchStart, { passive: false });
+    el.canvas.addEventListener("click", function () {
+      if (pendingWinPayload) finishRescueNow();
+    });
+    el.canvas.addEventListener("touchstart", function (e) {
+      if (pendingWinPayload) {
+        e.preventDefault();
+        finishRescueNow();
+        return;
+      }
+      handleTouchStart(e);
+    }, { passive: false });
     el.canvas.addEventListener("touchmove", handleTouchMove, { passive: false });
     el.canvas.addEventListener("touchend", handleTouchEnd, { passive: false });
     el.canvas.addEventListener("touchcancel", handleTouchCancel, { passive: true });

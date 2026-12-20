@@ -1,4 +1,4 @@
-/* Labirynt Sokobana — 30 poszerzonych poziomów pod telefon (10–12x10–15: 5x Trudny, 5x Ekspert, 10x Bardzo trudny, 10x Ekstremalnie trudny) + 6 zabawnych księżniczek w wieży */
+/* Labirynt Sokobana — 30 poszerzonych poziomów pod telefon (10–12x10–15: 5x Trudny, 5x Ekspert, 10x Bardzo trudny, 10x Ekstremalnie trudny) + 11 zabawnych księżniczek w wieży */
 (function () {
   "use strict";
 
@@ -8,7 +8,12 @@
     { id: 3, name: "Księżniczka Kociara", src: "assets/characters/princess3.jpg", focalX: 0.5, focalY: 0.45 },
     { id: 4, name: "Księżniczka Łasuch", src: "assets/characters/princess4.jpg", focalX: 0.5, focalY: 0.45 },
     { id: 5, name: "Księżniczka Wynalazca", src: "assets/characters/princess5.jpg", focalX: 0.5, focalY: 0.45 },
-    { id: 6, name: "Księżniczka Graczka", src: "assets/characters/princess6.jpg", focalX: 0.5, focalY: 0.45 }
+    { id: 6, name: "Księżniczka Graczka", src: "assets/characters/princess6.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 7, name: "Księżniczka Wojowniczka", src: "assets/characters/princess7.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 8, name: "Księżniczka Smokofilka", src: "assets/characters/princess8.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 9, name: "Księżniczka Melomanka", src: "assets/characters/princess9.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 10, name: "Księżniczka Ogrodniczka", src: "assets/characters/princess10.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 11, name: "Księżniczka Zaczytana", src: "assets/characters/princess11.jpg", focalX: 0.5, focalY: 0.45 }
   ];
 
   window.SOKOBAN_LEVELS = [
