@@ -1,16 +1,14 @@
-/* Labirynt Sokobana — 30 poszerzonych poziomów pod telefon (10–12x10–15: 5x Trudny, 5x Ekspert, 10x Bardzo trudny, 10x Ekstremalnie trudny) + 8 zabawnych postaci w bramie */
+/* Labirynt Sokobana — 30 poszerzonych poziomów pod telefon (10–12x10–15: 5x Trudny, 5x Ekspert, 10x Bardzo trudny, 10x Ekstremalnie trudny) + 6 zabawnych księżniczek w wieży */
 (function () {
   "use strict";
 
   window.SOKOBAN_GATE_PHOTOS = [
-    { id: 1, name: "Kapitan Kret", src: "assets/characters/char1.jpg", focalX: 0.5, focalY: 0.45 },
-    { id: 2, name: "Książę Żaba", src: "assets/characters/char2.jpg", focalX: 0.5, focalY: 0.45 },
-    { id: 3, name: "Profesor Sowa", src: "assets/characters/char3.jpg", focalX: 0.5, focalY: 0.45 },
-    { id: 4, name: "Rycerz Ziemniak", src: "assets/characters/char4.jpg", focalX: 0.5, focalY: 0.45 },
-    { id: 5, name: "Kot Pirat", src: "assets/characters/char5.jpg", focalX: 0.5, focalY: 0.45 },
-    { id: 6, name: "Czarodziej Borsuk", src: "assets/characters/char6.jpg", focalX: 0.5, focalY: 0.45 },
-    { id: 7, name: "Kucharz Szop", src: "assets/characters/char7.jpg", focalX: 0.5, focalY: 0.45 },
-    { id: 8, name: "Robot Czajnik", src: "assets/characters/char8.jpg", focalX: 0.5, focalY: 0.45 }
+    { id: 1, name: "Księżniczka Śpiocha", src: "assets/characters/princess1.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 2, name: "Księżniczka Kawiarka", src: "assets/characters/princess2.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 3, name: "Księżniczka Kociara", src: "assets/characters/princess3.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 4, name: "Księżniczka Łasuch", src: "assets/characters/princess4.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 5, name: "Księżniczka Wynalazca", src: "assets/characters/princess5.jpg", focalX: 0.5, focalY: 0.45 },
+    { id: 6, name: "Księżniczka Graczka", src: "assets/characters/princess6.jpg", focalX: 0.5, focalY: 0.45 }
   ];
 
   window.SOKOBAN_LEVELS = [

@@ -16,7 +16,7 @@
         <span class="brand-icon" aria-hidden="true">▣</span>
         <div>
           <h1 class="brand-title">Labirynt Sokobana</h1>
-          <p class="brand-sub">Przesuwaj skrzynie, otwieraj bramę i uwalniaj uwięzione postacie (30 poziomów)</p>
+          <p class="brand-sub">Przesuwaj skrzynie, otwieraj bramę i uwalniaj uwięzione księżniczki (30 poziomów)</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -34,7 +34,7 @@
           </div>
           <div class="gate-preview-card" aria-label="Podgląd okienka bramy">
             <div id="gate-window" class="gate-window">
-              <img id="gate-photo-img" src="assets/characters/char1.jpg" alt="Postać w okienku bramy">
+              <img id="gate-photo-img" src="assets/characters/princess1.jpg" alt="Księżniczka w okienku bramy">
               <span class="gate-bars" aria-hidden="true"></span>
             </div>
             <div class="gate-preview-info">
@@ -92,6 +92,7 @@
 
         <div class="card controls-card">
           <button id="btn-restart" type="button" class="btn btn-primary btn-full">↻ Zacznij od nowa (R)</button>
+          <button id="btn-level-leaderboard" type="button" class="btn btn-secondary btn-full">🏆 Wyniki tego poziomu</button>
           <div class="btn-row">
             <button id="btn-prev" type="button" class="btn btn-ghost">← Poprzedni</button>
             <button id="btn-next" type="button" class="btn btn-ghost">Następny →</button>
@@ -117,8 +118,8 @@
           <ul class="legend-list">
             <li><span class="swatch swatch-box"></span> Skrzynia (pchnij przed sobą)</li>
             <li><span class="swatch swatch-plate"></span> Przełącznik (dociśnij skrzynią)</li>
-            <li><span class="swatch swatch-exit-locked"></span> Brama z postacią za kratami</li>
-            <li><span class="swatch swatch-exit-open"></span> Otwarte wyjście — postać uwolniona</li>
+            <li><span class="swatch swatch-exit-locked"></span> Brama z księżniczką za kratami</li>
+            <li><span class="swatch swatch-exit-open"></span> Otwarte wyjście — księżniczka uwolniona</li>
           </ul>
           <p class="keys-hint">
             Sterowanie: <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> / <kbd>R</kbd> / <kbd>[</kbd><kbd>]</kbd> • Telefon: przesuwaj palcem po planszy, stuknij pole lub użyj strzałek
@@ -148,7 +149,9 @@
       </div>
 
       <div class="lb-toolbar">
+        <button id="btn-lb-prev" type="button" class="btn btn-ghost btn-icon lb-nav-btn" aria-label="Poprzedni poziom">←</button>
         <select id="lb-level-select" class="lb-select" aria-label="Wybierz poziom"></select>
+        <button id="btn-lb-next" type="button" class="btn btn-ghost btn-icon lb-nav-btn" aria-label="Następny poziom">→</button>
         <button id="btn-lb-refresh" type="button" class="btn btn-secondary">↻ Odśwież</button>
       </div>
 
@@ -194,7 +197,7 @@
   <div id="win-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
     <div class="modal-box modal-win">
       <div class="win-photo-wrap">
-        <img id="win-photo-img" src="assets/characters/char1.jpg" alt="Uwolniona postać">
+        <img id="win-photo-img" src="assets/characters/princess1.jpg" alt="Uwolniona księżniczka">
       </div>
       <div id="win-stars" class="win-stars">★★★</div>
       <h2 id="win-title">Brama otwarta — uwolniono!</h2>

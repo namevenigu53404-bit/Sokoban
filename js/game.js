@@ -59,6 +59,7 @@
     el.statBestTime = document.getElementById("stat-best-time");
     el.statBest = document.getElementById("stat-best");
     el.btnRestart = document.getElementById("btn-restart");
+    el.btnLevelLeaderboard = document.getElementById("btn-level-leaderboard");
     el.btnMobileRestart = document.getElementById("btn-mobile-restart");
     el.btnPrev = document.getElementById("btn-prev");
     el.btnNext = document.getElementById("btn-next");
@@ -95,6 +96,8 @@
 
     el.lbModal = document.getElementById("leaderboard-modal");
     el.lbLevelSelect = document.getElementById("lb-level-select");
+    el.btnLbPrev = document.getElementById("btn-lb-prev");
+    el.btnLbNext = document.getElementById("btn-lb-next");
     el.btnCloseLb = document.getElementById("btn-close-leaderboard");
     el.lbModeBadge = document.getElementById("lb-mode-badge");
     el.btnLbRefresh = document.getElementById("btn-lb-refresh");
@@ -583,7 +586,7 @@
       el.gatePhotoImg.setAttribute("src", photo.src);
     }
     el.gatePhotoImg.style.objectPosition = posX + "% " + posY + "%";
-    el.gatePhotoImg.alt = photo.name || "Postać w okienku bramy";
+    el.gatePhotoImg.alt = photo.name || "Księżniczka w okienku bramy";
 
     var label = photo.name || "";
     var unlocked = state.isUnlocked();
@@ -1102,8 +1105,9 @@
     for (var i = 0; i < levels.length; i++) {
       var lvl = levels[i];
       var rec = progress[String(lvl.id)];
-      var card = document.createElement("button");
-      card.type = "button";
+      var card = document.createElement("div");
+      card.setAttribute("role", "button");
+      card.setAttribute("tabindex", "0");
       card.className = "level-card" + (i === currentIndex ? " is-current" : "") + (rec && rec.solved ? " is-solved" : "");
 
       var top = document.createElement("div");
@@ -1145,16 +1149,35 @@
       meta.appendChild(bestTimeLine);
       meta.appendChild(best);
 
+      var lbBtn = document.createElement("button");
+      lbBtn.type = "button";
+      lbBtn.className = "level-card-lb-btn";
+      lbBtn.textContent = "🏆 Top 10";
+      lbBtn.setAttribute("aria-label", "Wyniki dla poziomu " + lvl.id);
+
       card.appendChild(top);
       card.appendChild(title);
       card.appendChild(meta);
+      card.appendChild(lbBtn);
 
-      (function (idx) {
+      (function (idx, levelId) {
         card.addEventListener("click", function () {
           closeLevelsModal();
           loadLevel(idx);
         });
-      })(i);
+        card.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            closeLevelsModal();
+            loadLevel(idx);
+          }
+        });
+        lbBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          closeLevelsModal();
+          openLeaderboardModal(levelId);
+        });
+      })(i, lvl.id);
 
       el.levelsGrid.appendChild(card);
     }
@@ -1173,8 +1196,15 @@
     el.lbLevelSelect.value = String(selectedId);
   }
 
+  function updateLbNavButtons(levelId) {
+    var id = Number(levelId);
+    el.btnLbPrev.disabled = id <= 1;
+    el.btnLbNext.disabled = id >= levels.length;
+  }
+
   function fetchAndRenderLeaderboard(levelId) {
     var reqId = ++lbRequestSeq;
+    updateLbNavButtons(levelId);
     el.lbTbody.innerHTML = "";
     el.lbEmpty.textContent = "Ładowanie wyników...";
     el.lbEmpty.classList.remove("hidden");
@@ -1496,12 +1526,29 @@
     el.btnLeaderboard.addEventListener("click", function () {
       openLeaderboardModal(state ? state.def.id : 1);
     });
+    el.btnLevelLeaderboard.addEventListener("click", function () {
+      openLeaderboardModal(state ? state.def.id : 1);
+    });
     el.btnCloseLb.addEventListener("click", closeLeaderboardModal);
     el.lbModal.addEventListener("click", function (e) {
       if (e.target === el.lbModal) closeLeaderboardModal();
     });
     el.lbLevelSelect.addEventListener("change", function () {
       fetchAndRenderLeaderboard(Number(el.lbLevelSelect.value));
+    });
+    el.btnLbPrev.addEventListener("click", function () {
+      var cur = Number(el.lbLevelSelect.value);
+      if (cur > 1) {
+        el.lbLevelSelect.value = String(cur - 1);
+        fetchAndRenderLeaderboard(cur - 1);
+      }
+    });
+    el.btnLbNext.addEventListener("click", function () {
+      var cur = Number(el.lbLevelSelect.value);
+      if (cur < levels.length) {
+        el.lbLevelSelect.value = String(cur + 1);
+        fetchAndRenderLeaderboard(cur + 1);
+      }
     });
     el.btnLbRefresh.addEventListener("click", function () {
       fetchAndRenderLeaderboard(Number(el.lbLevelSelect.value));
