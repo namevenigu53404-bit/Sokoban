@@ -3,7 +3,7 @@
 
 CREATE TABLE IF NOT EXISTS public.sokoban_scores (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  level_id integer NOT NULL CHECK (level_id BETWEEN 1 AND 20),
+  level_id integer NOT NULL CHECK (level_id BETWEEN 1 AND 50),
   player_name text NOT NULL CHECK (char_length(trim(player_name)) BETWEEN 1 AND 24),
   time_ms integer NOT NULL CHECK (time_ms > 0 AND time_ms < 86400000),
   moves integer NOT NULL CHECK (moves > 0),
@@ -36,7 +36,7 @@ CREATE POLICY "Publiczne dodawanie wynikow"
   FOR INSERT
   TO anon, authenticated
   WITH CHECK (
-    level_id BETWEEN 1 AND 20
+    level_id BETWEEN 1 AND 50
     AND time_ms > 0
     AND time_ms < 86400000
     AND moves > 0
